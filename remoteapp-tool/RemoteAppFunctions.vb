@@ -90,8 +90,6 @@ Module RemoteAppFunction
         Return TheIcon
     End Function
 
-    Private Declare Function GetSystemDirectory Lib "kernel32" Alias "GetSystemDirectoryA" (ByVal lpBuffer As String, ByVal nSize As Long) As Long
-
     Public Function GetSysDir() As String
         Return Environment.SystemDirectory.ToString
     End Function

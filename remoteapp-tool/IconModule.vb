@@ -2,90 +2,6 @@
 Imports System.Drawing
 Imports System.Collections.Generic
 
-Public Class IconExtractor
-    Private Declare Function ExtractIconEx _
-      Lib "shell32.dll" Alias "ExtractIconExA" _
-      (ByVal lpszFile As String, ByVal nIconIndex As Int32, _
-      ByRef phiconLarge As Int32, ByRef phiconSmall As Int32, _
-      ByVal nIcons As Int32) As Int32
-
-    Private Declare Function ExtractIcon _
-     Lib "shell32.dll" Alias "ExtractIconA" _
-     (ByVal hInst As IntPtr, ByVal lpszExeFileName As String, _
-     ByVal nIconIndex As Int32) As Int32
-
-    Private Declare Function DrawIconEx _
-     Lib "user32" _
-     (ByVal hdc As Int32, ByVal xLeft As Int32, ByVal yTop As Int32, _
-          ByVal hIcon As IntPtr, ByVal cxWidth As Int32, ByVal cyWidth As Int32, _
-          ByVal istepIfAniCur As Int32, ByVal hbrFlickerFreeDraw As Int32, _
-          ByVal diFlags As Int32) As Int32
-
-    Private Declare Function DestroyIcon _
-     Lib "user32" _
-     (ByVal hIcon As Int32) As Int32
-
-    Private m_hIcons() As Int32
-
-
-    Protected Overrides Sub Finalize()
-
-        MyBase.Finalize()
-
-        Dim countIcons As Integer = m_hIcons.Length
-
-        If countIcons > 0 Then
-
-            For iconIndex As Integer = 0 To countIcons - 1
-
-                DestroyIcon(m_hIcons(iconIndex))
-
-            Next iconIndex
-
-        End If
-
-    End Sub
-
-    Public Function ExtractIcons(ByVal filePath As String, ByVal hInst As IntPtr) As List(Of Icon)
-
-        Dim listIcons As New List(Of Icon)
-
-        Try
-
-            Dim numIcons As Integer = ExtractIconEx(filePath, -1, 0&, 0&, 0&)
-
-            If numIcons = 0 Then
-                Throw New Exception("No icons found in " & filePath)
-            End If
-
-            numIcons -= 1
-
-            For currentIcon As Integer = 0 To numIcons
-
-                m_hIcons(currentIcon) = ExtractIcon(hInst, filePath, currentIcon)
-
-                Dim handleIcon As New IntPtr(m_hIcons(currentIcon))
-
-                If Not handleIcon.Equals(IntPtr.Zero) Then
-
-                    listIcons.Add(Icon.FromHandle(handleIcon))
-
-                End If
-
-            Next currentIcon
-
-        Catch ex As Exception
-
-            MessageBox.Show(ex.ToString())
-
-        End Try
-
-        Return listIcons
-
-    End Function
-
-End Class
-
 Module IconModule
 
     Public Sub TestIconLib()
@@ -132,23 +48,33 @@ Module IconModule
         Return success
     End Function
 
-    Declare Function ExtractIcon Lib "shell32.dll" Alias "ExtractIconExA" (ByVal lpszFile As String, ByVal nIconIndex As Integer, ByRef phiconLarge As Integer, ByRef phiconSmall As Integer, ByVal nIcons As Integer) As Integer
+    ' Unicode version, so icon paths with non-ASCII characters work
+    Private Declare Unicode Function ExtractIconEx Lib "shell32.dll" Alias "ExtractIconExW" (ByVal lpszFile As String, ByVal nIconIndex As Integer, ByRef phiconLarge As IntPtr, ByRef phiconSmall As IntPtr, ByVal nIcons As Integer) As Integer
+    Private Declare Function DestroyIcon Lib "user32.dll" (ByVal hIcon As IntPtr) As Boolean
 
     Public Function ReturnIcon(ByVal Path As String, ByVal Index As Integer, Optional ByVal small As Boolean = False) As Icon
-        Dim bigIcon As Integer
-        Dim smallIcon As Integer
-        ExtractIcon(Path, Index, bigIcon, smallIcon, 1)
-        If bigIcon = 0 Then
-            ExtractIcon(Path, 0, bigIcon, smallIcon, 1)
+        Dim bigIcon As IntPtr = IntPtr.Zero
+        Dim smallIcon As IntPtr = IntPtr.Zero
+        ExtractIconEx(Path, Index, bigIcon, smallIcon, 1)
+        If bigIcon = IntPtr.Zero Then
+            If smallIcon <> IntPtr.Zero Then DestroyIcon(smallIcon)
+            smallIcon = IntPtr.Zero
+            ExtractIconEx(Path, 0, bigIcon, smallIcon, 1)
         End If
-        If bigIcon <> 0 Then
-            If small = False Then
-                Return Icon.FromHandle(bigIcon)
-            Else
-                Return Icon.FromHandle(smallIcon)
-            End If
+        If bigIcon <> IntPtr.Zero Then
+            Dim chosen As IntPtr = bigIcon
+            If small And smallIcon <> IntPtr.Zero Then chosen = smallIcon
+            ' Clone so the returned Icon owns its own copy, then free the native handles
+            Dim result As Icon = CType(Icon.FromHandle(chosen).Clone(), Icon)
+            DestroyIcon(bigIcon)
+            If smallIcon <> IntPtr.Zero Then DestroyIcon(smallIcon)
+            Return result
+        ElseIf Not String.Equals(Path, GetSysDir() & "\user32.dll", StringComparison.OrdinalIgnoreCase) Then
+            If smallIcon <> IntPtr.Zero Then DestroyIcon(smallIcon)
+            Return ReturnIcon(GetSysDir() & "\user32.dll", 0, small)
         Else
-            Return ReturnIcon(GetSysDir() & "\user32.dll", 0)
+            If smallIcon <> IntPtr.Zero Then DestroyIcon(smallIcon)
+            Return SystemIcons.Application
         End If
     End Function
 

@@ -116,14 +116,21 @@ Public Class RDP
         'Save WXS file containing generated WXS string
         My.Computer.FileSystem.WriteAllText(wxsPath, GenerateWXSString(), False)
 
-        Dim CandlePath = WixPath() & "\candle.exe "
-        Dim LightPath = WixPath() & "\light.exe "
+        Dim CandlePath = WixPath() & "\candle.exe"
+        Dim LightPath = WixPath() & "\light.exe"
 
         'Run Candle.exe and Light.exe to process wxs file
         Dim CandleExitCode = RunWait(CandlePath, "-out """ & wixobjPath & """ """ & wxsPath & """")
-        'If Not CandleExitCode = 0 Then Exit Sub
-        Dim LightExitCode = RunWait(LightPath, "-out """ & msiPath & """ """ & wixobjPath & """")
-        'If Not LightExitCode = 0 Then Exit Sub
+        Dim LightExitCode = -1
+        If CandleExitCode = 0 Then LightExitCode = RunWait(LightPath, "-out """ & msiPath & """ """ & wixobjPath & """")
+
+        If CandleExitCode <> 0 Or LightExitCode <> 0 Or Not My.Computer.FileSystem.FileExists(msiPath) Then
+            MessageBox.Show("The MSI could not be created." & vbNewLine & vbNewLine &
+                            "candle.exe exit code: " & CandleExitCode & vbNewLine &
+                            "light.exe exit code: " & LightExitCode, "RDP2MSI", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            DeleteFiles(FilesToDelete)
+            Exit Sub
+        End If
 
         'Move MSI file to destination and delete temp files
         FileLocked = LockCheck.CheckLock(DestinationPath)
@@ -412,6 +419,7 @@ Public Class RDP
 
     Private Function RunWait(App As String, Parameters As String) As Integer
         Dim proc As New Process
+        proc.StartInfo.UseShellExecute = False
         proc.StartInfo.CreateNoWindow = True
         proc.StartInfo.WindowStyle = ProcessWindowStyle.Hidden
         proc.StartInfo.FileName = App

@@ -212,9 +212,16 @@ Public Class RemoteAppMainWindow
             Dim RemoteAppRegPath = "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList\Applications"
             Dim BackupSavePath = BackupSaveFileDialog.FileName
 
-            Dim StartInfo As New ProcessStartInfo("reg.exe", "export """ & RemoteAppRegPath & """ """ & BackupSavePath & """ /y")
+            Dim StartInfo As New ProcessStartInfo(GetSysDir() & "\reg.exe", "export """ & RemoteAppRegPath & """ """ & BackupSavePath & """ /y")
             StartInfo.WindowStyle = ProcessWindowStyle.Hidden
-            System.Diagnostics.Process.Start(StartInfo)
+            StartInfo.UseShellExecute = False
+            StartInfo.CreateNoWindow = True
+            Using RegProcess As Process = System.Diagnostics.Process.Start(StartInfo)
+                RegProcess.WaitForExit()
+                If RegProcess.ExitCode <> 0 Then
+                    MessageBox.Show("The backup could not be created (reg.exe exit code " & RegProcess.ExitCode & ").", "Backup", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End If
+            End Using
         End If
 
     End Sub

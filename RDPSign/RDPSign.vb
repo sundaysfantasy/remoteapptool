@@ -21,13 +21,13 @@ Public Class RDPSign
         Dim FriendlyNames(CertStoreLM.Certificates.Count + CertStoreCU.Certificates.Count) As String
         Dim Counter As Integer = 0
         For Each Certificate In CertStoreLM.Certificates
-            If Certificate.FriendlyName IsNot "" Then
+            If Not String.IsNullOrEmpty(Certificate.FriendlyName) Then
                 FriendlyNames(Counter) = Certificate.FriendlyName
                 Counter = Counter + 1
             End If
         Next
         For Each Certificate In CertStoreCU.Certificates
-            If Certificate.FriendlyName IsNot "" Then
+            If Not String.IsNullOrEmpty(Certificate.FriendlyName) Then
                 FriendlyNames(Counter) = Certificate.FriendlyName
                 Counter = Counter + 1
             End If
@@ -145,7 +145,16 @@ Public Class RDPSign
             StartInfo.FileName = Command
             StartInfo.Arguments = Arguments
             StartInfo.WindowStyle = ProcessWindowStyle.Hidden
-            Process.Start(StartInfo)
+            StartInfo.UseShellExecute = False
+            StartInfo.CreateNoWindow = True
+            Using SignProcess As Process = Process.Start(StartInfo)
+                SignProcess.WaitForExit()
+                If SignProcess.ExitCode <> 0 Then
+                    ErrorNumber = SignProcess.ExitCode
+                    ErrorString = "rdpsign.exe failed with exit code " & SignProcess.ExitCode
+                    MessageBox.Show("The RDP file could not be signed (rdpsign.exe exit code " & SignProcess.ExitCode & ")." & vbNewLine & vbNewLine & RDPFileLocation, My.Application.Info.AssemblyName, MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End If
+            End Using
         Else
             MessageBox.Show("RDPSign executable not found:" & vbNewLine & vbNewLine & Command, My.Application.Info.AssemblyName, MessageBoxButtons.OK, MessageBoxIcon.Error)
         End If
@@ -158,21 +167,21 @@ Public Class RDPSign
     ''' <returns>A path to rdpsign.exe or an empty string</returns>
     Function GetRdpsignExeLocation()
         'Each path to check for rdpsign.exe is added to this array.
-        'If it is found in more than one location, the lowest in the list will be selected.
+        'The first location where it is found is used. The system directory comes first so that
+        'an rdpsign.exe placed next to RemoteApp Tool (often a user-writable folder) cannot
+        'override the system one while the tool runs elevated.
         Dim PossibleRdpsignPaths() As String = {
             GetSysDir(),
             My.Application.Info.DirectoryPath
         }
 
-        Dim FinalRdpSignPath As String = ""
-
         For Each RdpsignPath In PossibleRdpsignPaths
             If My.Computer.FileSystem.FileExists(RdpsignPath & "\rdpsign.exe") Then
-                FinalRdpSignPath = RdpsignPath & "\rdpsign.exe"
+                Return RdpsignPath & "\rdpsign.exe"
             End If
         Next
 
-        Return FinalRdpSignPath
+        Return ""
 
     End Function
 

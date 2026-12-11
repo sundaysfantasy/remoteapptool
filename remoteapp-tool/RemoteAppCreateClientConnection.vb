@@ -319,7 +319,7 @@ Public Class RemoteAppCreateClientConnection
 
         If UseRDGatewayCheckBox.Checked Then
             RDPfile.gatewayhostname = Me.GatewayAddress.Text
-            If Me.AttemptDirectCheckBox.CheckAlign Then RDPfile.gatewayusagemethod = 2 Else RDPfile.gatewayusagemethod = 1
+            If Me.AttemptDirectCheckBox.Checked Then RDPfile.gatewayusagemethod = 2 Else RDPfile.gatewayusagemethod = 1
             RDPfile.gatewayprofileusagemethod = 1
         End If
 
