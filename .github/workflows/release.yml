@@ -20,9 +20,20 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Get .NET Framework 4.0 reference assemblies
+        shell: pwsh
+        run: |
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 -OutputDirectory refs
+          "FWREFS=$PWD\refs\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build\.NETFramework\v4.0" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       - name: Build
         shell: pwsh
-        run: msbuild "remoteapp-tool/RemoteApp Tool.sln" /p:Configuration=Release /m /nologo
+        run: |
+          msbuild "remoteapp-tool/RemoteApp Tool.sln" /p:Configuration=Release /p:FrameworkPathOverride="$env:FWREFS" /m /nologo /v:minimal 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path build.log -Pattern ": error " | Select-Object -First 20 | ForEach-Object { Write-Host "::error::$($_.Line)" }
+            exit 1
+          }
 
       - name: Package
         shell: pwsh
