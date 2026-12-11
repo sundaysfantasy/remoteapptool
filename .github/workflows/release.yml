@@ -1,0 +1,49 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        shell: pwsh
+        run: msbuild "remoteapp-tool/RemoteApp Tool.sln" /p:Configuration=Release /m /nologo
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = (Get-Item "remoteapp-tool/bin/Release/RemoteApp Tool.exe").VersionInfo.FileVersion
+          $out = "RemoteApp.Tool.$($version -replace '\.','')"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item "remoteapp-tool/bin/Release/*" $out -Include *.exe,*.dll,*.config
+          Compress-Archive -Path "$out/*" -DestinationPath "$out.zip"
+          Get-FileHash "$out.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $out.zip" } | Out-File -Encoding ascii "$out.zip.sha256"
+          "ZIP=$out.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: remoteapp-tool
+          path: |
+            ${{ env.ZIP }}
+            ${{ env.ZIP }}.sha256
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" "${{ env.ZIP }}" "${{ env.ZIP }}.sha256" --repo "${{ github.repository }}" --title "RemoteApp Tool ${{ github.ref_name }}" --notes-file .github/release-notes.md
