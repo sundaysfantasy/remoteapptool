@@ -1,11 +1,15 @@
-Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0 with security and bug fixes.
+Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0.
 
-Security:
+New in 6.2.0.0:
+- New RDP Options window: settings grouped by category (Display, Redirection, Audio, Session, Sign-in and security, Performance), switches and drop-down lists instead of raw values, search, and a "Changed" view. Changed settings are marked.
+- Removed RDP options that have no effect on RemoteApp connections (desktop size, screen mode, wallpaper, connection bar, smart sizing, SuperPan, span monitors, console/admin session and similar).
+- Cancel in RDP Options now discards the changes.
+- New Host Options window with device redirection policy for the host (clipboard, drives, printers, COM ports, audio playback, audio recording, Plug and Play devices), which overrides what the .rdp files ask for, and session time limits as preset durations.
+
+Security and bug fixes (since 6.1.2.0):
 - rdpsign.exe is taken from System32 first; a copy next to RemoteApp Tool can no longer override it while the tool runs elevated.
 - reg.exe (backup) is started by its full System32 path.
 - Removed the committed ClickOnce temporary signing key.
-
-Fixes:
 - RD Gateway "attempt direct" option is applied only when checked.
 - RDP signing waits for rdpsign.exe and reports failures.
 - MSI creation reports candle/light errors instead of crashing.

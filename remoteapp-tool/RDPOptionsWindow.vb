@@ -1,283 +1,475 @@
-﻿Public Class RDPOptionsWindow
+﻿Imports System.Drawing
+Imports System.Windows.Forms
 
-    ' Array to store the all RDP options
-    ' Each row represents an RDP option with its name, type, default value, and description
-    Dim optionsList As String(,) = {
-        {"administrative_session", "administrative session", "i", "0", "Connect to the administrative session of the remote computer.\n\n0 - Do not use the administrative session.\n1 - Connect to the administrative session.", ""},
-        {"allow_desktop_composition", "allow desktop composition", "i", "0", "Determines whether desktop composition (needed for Aero) is permitted when you log on to the remote computer.\n\n0 - Disable desktop composition in the remote session.\n1 - Desktop composition is permitted.", ""},
-        {"allow_font_smoothing", "allow font smoothing", "i", "0", "Determines whether font smoothing may be used in the remote session.\n\n0 - Disable font smoothing in the remote session.\n1 - Font smoothing is permitted.", ""},
-        {"audiocapturemode", "audiocapturemode", "i", "0", "Determines how sounds captured (recorded) on the local computer are handled when you are connected to the remote computer.\n\n0 - Do not capture audio from the local computer.\n1 - Capture audio from the local computer and send to the remote computer.", ""},
-        {"audiomode", "audiomode", "i", "0", "Determines how sounds on a remote computer are handled when you are connected to the remote computer.\n\n0 - Play sounds on the local computer.\n1 - Play sounds on the remote computer.\n2 - Do not play sounds.", ""},
-        {"audioqualitymode", "audioqualitymode", "i", "0", "Determines the quality of the audio played in the remote session.\n\n0 - Dynamically adjust audio quality based on available bandwidth.\n1 - Always use medium audio quality.\n2 - Always use uncompressed audio quality.", ""},
-        {"authentication_level", "authentication level", "i", "2", "Determines what should happen when server authentication fails.\n\n0 - If server authentication fails, connect without giving a warning.\n1 - If server authentication fails, do not connect.\n2 - If server authentication fails, show a warning and allow the user to connect or not.\n3 - Server authentication is not required.", ""},
-        {"autoreconnect_max_retries", "autoreconnect max retries", "i", "20", "Determines the maximum number of times the client computer will try to reconnect to the remote computer if the connection is dropped.\nNote: The maximum value Remote Desktop can handle is 200.", ""},
-        {"autoreconnection_enabled", "autoreconnection enabled", "i", "1", "Determines whether the client computer will automatically try to reconnect to the remote computer if the connection is dropped.\n\n0 - Do not attempt to reconnect.\n1 - Attempt to reconnect.", ""},
-        {"bandwidthautodetect", "bandwidthautodetect", "i", "1", "Enables the option for automatic detection of the network type. Used in conjunction with networkautodetect. Also see connection type.\n\n0 - Do not enable the option for automatic network detection.\n1 - Enable the option for automatic network detection.", ""},
-        {"bitmapcachepersistenable", "bitmapcachepersistenable", "i", "1", "Determines whether bitmaps are cached on the local computer (disk-based cache). Bitmap caching can improve the performance of your remote session.\n\n0 - Do not cache bitmaps.\n1 - Cache bitmaps.", ""},
-        {"bitmapcachesize", "bitmapcachesize", "i", "1500", "Specifies the size in kilobytes of the memory-based bitmap cache. The maximum value is 32000.", ""},
-        {"camerastoredirect", "camerastoredirect", "s", "", "Configures which cameras to redirect. This setting uses a semicolon-delimited list of KSCATEGORY_VIDEO_CAMERA interfaces of cameras enabled for redirection.", ""},
-        {"compression", "compression", "i", "1", "Determines whether the connection should use bulk compression.\n\n0 - Do not use bulk compression.\n1 - Use bulk compression.", ""},
-        {"connect_to_console", "connect to console", "i", "0", "Connect to the console session of the remote computer.\n\n0 - Connect to a normal session.\n1 - Connect to the console screen.", "1"},
-        {"connection_type", "connection type", "i", "2", "Specifies pre-defined performance settings for the Remote Desktop session.\n\n1 - Modem (56 Kbps).\n2 - Low-speed broadband (256 Kbps - 2 Mbps).\n3 - Satellite (2 Mbps - 16 Mbps with high latency).\n4 - High-speed broadband (2 Mbps - 10 Mbps).\n5 - WAN (10 Mbps or higher with high latency).\n6 - LAN (10 Mbps or higher).\n7 - Automatic bandwidth detection. Requires bandwidthautodetect.\n\nBy itself, this setting does nothing. When selected in the RDC GUI, this option changes several performance related settings (themes, animation, font smoothing, etcetera). These separate settings always overrule the connection type setting.", ""},
-        {"desktop_size_id", "desktop size id", "i", "0", "Specifies pre-defined dimensions of the remote session desktop.\n\n0 - 640x480.\n1 - 800x600.\n2 - 1024x768.\n3 - 1280x1024.\n4 - 1600x1200.\n\nThis setting is ignored when either /w and /h, or desktopwidth and desktopheight are already specified.", ""},
-        {"desktopheight", "desktopheight", "i", "600", "The height (in pixels) of the remote session desktop.", ""},
-        {"desktopscalefactor", "desktopscalefactor", "i", "", "Specifies the scale factor of the remote session to make the content appear larger.\n\nSupported values:\nNumerical value from the following list: 100, 125, 150, 175, 200, 250, 300, 400, 500\n\nNote: The desktopscalefactor property is being deprecated and will soon be unavailable.", ""},
-        {"desktopwidth", "desktopwidth", "i", "800", "The width (in pixels) of the remote session desktop.", ""},
-        {"devicestoredirect", "devicestoredirect", "s", "", "Determines which supported Plug and Play devices on the client computer will be redirected and available in the remote session.\n\nNo value specified - Do not redirect any supported Plug and Play devices.\n* - Redirect all supported Plug and Play devices, including ones that are connected later.\nDynamicDevices - Redirect any supported Plug and Play devices that are connected later.\nThe hardware ID for one or more Plug and Play devices - Redirect the specified supported Plug and Play device(s).", ""},
-        {"disable_ctrl+alt+del", "disable ctrl+alt+del", "i", "1", "Determines whether you have to press CTRL+ALT+DELETE before entering credentials after you are connected to the remote computer.\n\n0 - CTRL+ALT+DELETE is required before logging in.\n1 - CTRL+ALT+DELETE is not required. You can logon immediately.\n\nNote: When disabled, this setting will also delay the autologin until the user has pressed CTRL+ALT+DELETE.", ""},
-        {"disable_full_window_drag", "disable full window drag", "i", "1", "Determines whether window content is displayed when you drag the window to a new location.\n\n0 - Show the contents of the window while dragging.\n1 - Show an outline of the window while dragging.", ""},
-        {"disable_menu_anims", "disable menu anims", "i", "1", "Determines whether menus and windows can be displayed with animation effects in the remote session.\n\n0 - Menu and window animation is permitted.\n1 - No menu and window animation.", ""},
-        {"disable_themes", "disable themes", "i", "0", "Determines whether themes are permitted when you log on to the remote computer.\n\n0 - Themes are permitted.\n1 - Disable theme in the remote session.", ""},
-        {"disable_wallpaper", "disable wallpaper", "i", "1", "Determines whether the desktop background is displayed in the remote session.\n\n0 - Display the wallpaper.\n1 - Do not show any wallpaper.", ""},
-        {"disableconnectionsharing", "disableconnectionsharing", "i", "0", "Determines whether a new Terminal Server session is started with every launch of a RemoteApp to the same computer and with the same credentials.\n\n0 - No new session is started. The currently active session of the user is shared.\n1 - A new login session is started for the RemoteApp.", ""},
-        {"disableremoteappcapscheck", "disableremoteappcapscheck", "i", "0", "Specifies whether the Remote Desktop client should check the remote computer for RemoteApp capabilities.\n0 - Check the remote computer for RemoteApp capabilities before logging in.\n1 - Do not check the remote computer for RemoteApp capabilities.Note: This setting must be set to 1 when connecting to Windows XP SP3, Vista or 7 computers with RemoteApps configured on them.", ""},
-        {"displayconnectionbar", "displayconnectionbar", "i", "1", "Determines whether the connection bar appears when you are in full screen mode.\n\n0 - Do not show the connection bar.\n1 - Show the connection bar.", ""},
-        {"domain", "domain", "s", "", "Specifies the name of the domain of the user.", ""},
-        {"drivestoredirect", "drivestoredirect", "s", "", "Determines which local disk drives on the client computer will be redirected and available in the remote session.\n\nNo value specified - Do not redirect any drives.\n* - Redirect all disk drives, including drives that are connected later.\nDynamicDrives - Redirect any drives that are connected later.\nThe drive and labels for one or more drives - Redirect the specified drive(s).", ""},
-        {"dynamic_resolution", "dynamic resolution", "i", "1", "Determines whether the resolution of a remote session is automatically updated when the local window is resized.\n\n0 - Session resolution remains static during the session.\n1 - Session resolution updates as the local window resizes.", ""},
-        {"enablecredsspsupport", "enablecredsspsupport", "i", "1", "Determines whether Remote Desktop will use CredSSP for authentication if it's available.\n\n0 - Do not use CredSSP, even if the operating system supports it.\n1 - Use CredSSP, if the operating system supports it.", ""},
-        {"enablerdsaadauth", "enablerdsaadauth", "i", "0", "Determines whether the client will use Microsoft Entra ID to authenticate to the remote PC. When used with Azure Virtual Desktop, this provides a single sign-on experience. This property replaces the property targetisaadjoined.\n\n0 - Connections won't use Microsoft Entra authentication, even if the remote PC supports it.\n1 - Connections will use Microsoft Entra authentication if the remote PC supports it.", ""},
-        {"enablesuperpan", "enablesuperpan", "i", "0", "Determines whether SuperPan is enabled or disabled. SuperPan allows the user to navigate a remote desktop in full-screen mode without scroll bars, when the dimensions of the remote desktop are larger than the dimensions of the current client window. The user can point to the window border, and the desktop view will scroll automatically in that direction.\n\n0 - Do not use SuperPan. The remote session window is sized to the client window size.\n1 - Enable SuperPan. The remote session window is sized to the dimensions specified through /w and /h, or through desktopwidth and desktopheight.", ""},
-        {"encode_redirected_video_capture", "encode redirected video capture", "i", "1", "Enables or disables encoding of redirected video.\n\n0 - Disable encoding of redirected video.\n\n1 - Enable encoding of redirected video.", ""},
-        {"gatewaycredentialssource", "gatewaycredentialssource", "i", "4", "Specifies the credentials that should be used to validate the connection with the RD Gateway.\n\n0 - Ask for password (NTLM).\n1 - Use smart card.\n4 - Allow user to select later.", ""},
-        {"kdcproxyname", "kdcproxyname", "s", "", "Specifies the fully qualified domain name of a KDC proxy.", ""},
-        {"keyboardhook", "keyboardhook", "i", "2", "Determines how Windows key combinations are applied when you are connected to a remote computer.\n\n0 - Windows key combinations are applied on the local computer.\n1 - Windows key combinations are applied on the remote computer.\n2 - Windows key combinations are applied in full-screen mode only.", ""},
-        {"maximizetocurrentdisplays", "maximizetocurrentdisplays", "i", "0", "Determines which display a remote session uses for full screen on when maximizing. Requires use multimon set to 1. Only available on Windows App for Windows and the Remote Desktop app for Windows.\n\n0 - Session is full screen on the displays initially selected when maximizing.\n1 - Session dynamically is full screen on the displays the session window spans when maximizing.", ""},
-        {"negotiate_security_layer", "negotiate security layer", "i", "1", "Determines whether the level of security is negotiated or not.\n\n0 - Security layer negotiation is not enabled and the session is started by using Secure Sockets Layer (SSL).\n1 - Security layer negotiation is enabled and the session is started by using x.224 encryption.", ""},
-        {"networkautodetect", "networkautodetect", "i", "1", "Determines whether to use automatic network bandwidth detection or not. Requires the option bandwidthautodetect to be set and correlates with connection type 7.\n\n0 - Use automatic network bandwitdh detection.\n1 - Do not use automatic network bandwitdh detection.", ""},
-        {"pinconnectionbar", "pinconnectionbar", "i", "1", "Determines whether or not the connection bar should be pinned to the top of the remote session upon connection when in full screen mode.\n\n0 - The connection bar should not be pinned to the top of the remote session.\n1 - The connection bar should be pinned to the top of the remote session.", ""},
-        {"prompt_for_credentials", "prompt for credentials", "i", "0", "Determines whether Remote Desktop Connection will prompt for credentials when connecting to a remote computer for which the credentials have been previously saved.\n\n0 - Remote Desktop will use the saved credentials and will not prompt for credentials.\n1 - Remote Desktop will prompt for credentials.", ""},
-        {"prompt_for_credentials_on_client", "prompt for credentials on client", "i", "0", "Determines whether Remote Desktop Connection will prompt for credentials when connecting to a server that does not support server authentication.\n\n0 - Remote Desktop will not prompt for credentials.\n1 - Remote Desktop will prompt for credentials.", ""},
-        {"promptcredentialonce", "promptcredentialonce", "i", "1", "When connecting through an RD Gateway, determines whether RDC should use the same credentials for both the RD Gateway and the remote computer.\n\n0 - Remote Desktop will not use the same credentials .\n1 - Remote Desktop will use the same credentials for both the RD gateway and the remote computer.", ""},
-        {"public_mode", "public mode", "i", "0", "Determines whether Remote Desktop Connection will be started in public mode.\n\n0 - Remote Desktop will not start in public mode .\n1 - Remote Desktop will start in public mode and will not save any user data (credentials, bitmap cache, MRU) on the local machine.", ""},
-        {"redirectclipboard", "redirectclipboard", "i", "1", "Determines whether the clipboard on the client computer will be redirected and available in the remote session and vice versa.\n\n0 - Do not redirect the clipboard.\n1 - Redirect the clipboard.", ""},
-        {"redirectcomports", "redirectcomports", "i", "0", "Determines whether the COM (serial) ports on the client computer will be redirected and available in the remote session.\n\n0 - The COM ports on the local computer are not available in the remote session.\n1 - The COM ports on the local computer are available in the remote session.", ""},
-        {"redirectdirectx", "redirectdirectx", "i", "1", "Determines whether DirectX will be enabled for the remote session.\n\n0 - Do not enable DirectX rendering.\n1 - Enable DirectX rendering in the remote session.", ""},
-        {"redirectdrives", "redirectdrives", "i", "0", "Determines whether local disk drives on the client computer will be redirected and available in the remote session.\n\n0 - The drives on the local computer are not available in the remote session.\n1 - The drives on the local computer are available in the remote session.\n\nNote: This setting is replaced by drivestoredirect from RDC 6.0 onward.", "1"},
-        {"redirected_video_capture_encoding_quality", "redirected video capture encoding quality", "i", "0", "Controls the quality of encoded video.\n\n0 - High compression video. Quality may suffer when there's a lot of motion.\n1 - Medium compression.\n2 - Low compression video with high picture quality.", ""},
-        {"redirectlocation", "redirectlocation", "i", "0", "Determines whether the location of the local device will be redirected and available in the remote session.\n\n0 - The remote session uses the location of the remote computer.\n1 - The remote session uses the location of the local device.", ""},
-        {"redirectposdevices", "redirectposdevices", "i", "0", "Determines whether Microsoft Point of Service (POS) for .NET devices connected to the client computer will be redirected and available in the remote session.\n\n0 - The POS devices from the local computer are not available in the remote session.\n1 - The POS devices from the local computer are available in the remote session.", ""},
-        {"redirectprinters", "redirectprinters", "i", "1", "Determines whether printers configured on the client computer will be redirected and available in the remote session.\n\n0 - The printers on the local computer are not available in the remote session.\n1 - The printers on the local computer are available in the remote session.", ""},
-        {"redirectsmartcards", "redirectsmartcards", "i", "1", "Determines whether smart card devices on the client computer will be redirected and available in the remote session.\n\n0 - The smart card device on the local computer is not available in the remote session.\n1 - The smart card device on the local computer is available in the remote session.", ""},
-        {"redirectwebauthn", "redirectwebauthn", "i", "1", "Determines whether WebAuthn requests on the remote computer will be redirected to the local computer allowing the use of local authenticators (such as Windows Hello for Business and security key).\n\n0 - WebAuthn requests from the remote session aren't sent to the local computer for authentication and must be completed in the remote session.\n1 - WebAuthn requests from the remote session are sent to the local computer for authentication.", ""},
-        {"remoteapplicationcmdline", "remoteapplicationcmdline", "s", "", "Optional command line parameters for the RemoteApp.", ""},
-        {"remoteapplicationexpandworkingdir", "remoteapplicationexpandworkingdir", "i", "0", "Determines whether environment variables contained in the RemoteApp working directory parameter should be expanded locally or remotely.\n\n0 - Environment variables should be expanded to the values of the local computer.\n1 - Environment variables should be expanded on the remote computer to the values of the remote computer.\n\nNote: The RemoteApp working directory is specified through the shell working directory parameter.", ""},
-        {"remoteapplicationicon", "remoteapplicationicon", "s", "", "Specifies the file name of an icon file to be displayed in the Remote Desktop interface while starting the RemoteApp. By default RDC will show the standard Remote Desktop icon.\n\nNote: Only .ico files are supported.", ""},
-        {"screen_mode_id", "screen mode id", "i", "2", "Determines whether the remote session window appears full screen when you connect to the remote computer.\n\n1 - The remote session will appear in a window.\n2 - The remote session will appear full screen.", ""},
-        {"selectedmonitors", "selectedmonitors", "s", "", "Specifies which local displays to use for the remote session. The selected displays must be contiguous. Requires use multimon to be set to 1.\n\nComma separated list of machine-specific display IDs. You can retrieve IDs by calling mstsc.exe /l. The first ID listed will be set as the primary display in the session. Defaults to all displays.", ""},
-        {"session_bpp", "session bpp", "i", "32", "Determines the color depth (in bits) on the remote computer when you connect.\n\n8 - 256 colors (8 bit).\n15 - High color (15 bit).\n16 - High color (16 bit).\n24 - True color (24 bit).\n32 - Highest quality (32 bit).", ""},
-        {"shell_working_directory", "shell working directory", "s", "", "The working directory on the remote computer to be used if an alternate shell is specified.", ""},
-        {"signscope", "signscope", "s", "", "Comma-delimited list of .rdp file settings for which the signature is generated when using .rdp file signing.", ""},
-        {"singlemoninwindowedmode", "singlemoninwindowedmode", "i", "0", "Determines whether a multi display remote session automatically switches to single display when exiting full screen. Requires use multimon set to 1. Only available on Windows App for Windows and the Remote Desktop app for Windows.\n\n0 - A remote session retains all displays when exiting full screen.\n1 - A remote session switches to a single display when exiting full screen.", ""},
-        {"smart_sizing", "smart sizing", "i", "0", "Determines whether the client computer should scale the content on the remote computer to fit the window size of the client computer when the window is resized.\n\n0 - The client window display will not be scaled when resized.\n1 - The client window display will be scaled when resized.", ""},
-        {"span_monitors", "span monitors", "i", "0", "Determines whether the remote session window will be spanned across multiple monitors when you connect to the remote computer.\n\n0 - Monitor spanning is not enabled.\n1 - Monitor spanning is enabled.\n\nNote: When using Remote Desktop Connection 7 (Windows 7/2008), the use multimon setting is recommended.", ""},
-        {"superpanaccelerationfactor", "superpanaccelerationfactor", "i", "1", "Specifies the number of pixels that the screen view scrolls in a given direction for every pixel of mouse movement by the client when in SuperPan mode", ""},
-        {"targetisaadjoined", "targetisaadjoined", "i", "0", "Allows connections to Microsoft Entra joined session hosts using a username and password. This property is only applicable to non-Windows clients and local Windows devices that aren't joined to Microsoft Entra.\n\n0 - Connections to Microsoft Entra joined session hosts will succeed for Windows devices that meet the requirements, but other connections will fail.\n1 - Connections to Microsoft Entra joined hosts will succeed but are restricted to entering user name and password credentials when connecting to session hosts.\n\nNote: This property is being replaced by enablerdsaadauth.", ""},
-        {"usbdevicestoredirect", "usbdevicestoredirect", "s", "", "Determines which supported RemoteFX USB devices on the client computer will be redirected and available in the remote session when you connect to a remote session that supports RemoteFX USB redirection.\n\nNo value specified - Do not redirect any supported RemoteFX USB devices.\n* - Redirect all supported RemoteFX USB devices for redirection that are not redirected by high-level redirection mechanisms.\n{Device Setup Class GUID} - Redirect all supported RemoteFX USB devices that are members of the specified device setup class.\nUSB\InstanceID - Redirect the supported RemoteFX USB device specified by the given instance ID.\n-USB\InstanceID - Do not redirect the supported RemoteFX USB device specified by the given instance ID, even if the device is in a device setup class that is redirected..", ""},
-        {"use_multimon", "use multimon", "i", "0", "Determines whether the session should use true multiple monitor support when connecting to the remote computer.\n\n0 - Do not enable multiple monitor support.\n1 - Enable multiple monitor support.", ""},
-        {"username", "username", "s", "", "Specifies the name of the user account that will be used to log on to the remote computer.", ""},
-        {"videoplaybackmode", "videoplaybackmode", "i", "1", "Determines whether RDC will use RDP efficient multimedia streaming for video playback.\n\n0 - Do not use RDP efficient multimedia streaming for video playback.\n1 - Use RDP efficient multimedia streaming for video playback when possible.", ""},
-        {"winposstr", "winposstr", "s", "0,3,0,0,800,600", "Specifies the position and dimensions of the session window on the client computer.", ""},
-        {"workspaceid", "workspaceid", "s", "", "This setting defines the RemoteApp and Desktop ID associated with the RDP file that contains this setting.\n\nNo", ""}
-    }
+''' <summary>
+''' Editor for the extra settings written to the .rdp file.
+''' Only settings that have an effect on RemoteApp connections are listed.
+''' Settings are grouped by category, each shown as a card with a suitable control.
+''' Only values that differ from the RDP default are written to the file.
+''' </summary>
+Public Class RDPOptionsWindow
+    Inherits Form
 
-    ' Array to store recommended default options
+    Private Enum EditorKind
+        Toggle
+        Choice
+        EditableChoice
+        Text
+        Number
+    End Enum
+
+    Private Class RdpOption
+        Public RdpName As String
+        Public Type As String
+        Public DefaultValue As String
+        Public Category As String
+        Public Title As String
+        Public Description As String
+        Public Kind As EditorKind
+        Public Choices As New List(Of KeyValuePair(Of String, String)) ' value, label
+        Public HostPolicy As Boolean
+
+        Public ReadOnly Property Key As String
+            Get
+                Return RdpName.Replace(" ", "_")
+            End Get
+        End Property
+    End Class
+
+    Private Const HostPolicyNote As String = "Can be blocked by the host policy (Host Options in the VM)."
+
+    ' Recommended options used by "Recommended" and by the Reset button of the client connection window.
+    ' Format: key, rdp name, type, value
     Public RecommendedDefaultOptions As String(,) = {
         {"disableremoteappcapscheck", "disableremoteappcapscheck", "i", "1"},
         {"drivestoredirect", "drivestoredirect", "s", "*"},
         {"prompt_for_credentials", "prompt for credentials", "i", "1"},
         {"promptcredentialonce", "promptcredentialonce", "i", "0"},
         {"redirectcomports", "redirectcomports", "i", "1"},
-        {"span_monitors", "span monitors", "i", "1"},
         {"use_multimon", "use multimon", "i", "1"}
     }
 
-    ' Array to store changed options during editing
-    Dim changedOptions As String(,)
+    Private ReadOnly Options As New List(Of RdpOption)
+    Private ReadOnly Values As New Dictionary(Of String, String)
+    Private ReadOnly Editors As New Dictionary(Of String, Control)
+    Private ReadOnly Cards As New Dictionary(Of String, Card)
+    Private ReadOnly Categories As String() = {"Display", "Redirection", "Audio", "Session", "Sign-in and security", "Performance"}
 
-    ' Index of the currently selected row in the OptionsListBox
-    Dim selectedRow As Integer = 0
+    Private NavList As ListBox
+    Private SearchBox As TextBox
+    Private CardFlow As FlowLayoutPanel
+    Private ScrollHost As Panel
+    Private EmptyLabel As Label
+    Private Loading As Boolean
+    Private Saved As Boolean
 
-    ' Copy the original options to the changedOptions array
-    Private Sub CopyOptions()
-        changedOptions = New String(optionsList.GetLength(0) - 1, optionsList.GetLength(1) - 1) {}
-        Array.Copy(optionsList, changedOptions, optionsList.Length)
+    Public Sub New()
+        DefineOptions()
+        BuildUi()
     End Sub
 
-    ' Main function that prepares and opens the window (to be called from elsewhere)
-    Public Function EditAdditionalOptions(additionalOptions As String(,))
-        ' Copy options, load additional options, and update the changed options
-        CopyOptions()
-        LoadAdditionalOptions(additionalOptions)
-        UpdateChangedOptions()
+#Region "Option definitions"
 
-        ' Load options into the OptionsListBox
-        OptionsListBox.Items.Clear()
-        For row As Integer = 0 To optionsList.GetLength(0) - 1
-            OptionsListBox.Items.Add(optionsList(row, 1))
+    Private Sub Add(category As String, rdpName As String, type As String, defaultValue As String, kind As EditorKind, title As String, description As String, Optional choices As String = "", Optional hostPolicy As Boolean = False)
+        Dim o As New RdpOption With {
+            .Category = category, .RdpName = rdpName, .Type = type, .DefaultValue = defaultValue,
+            .Kind = kind, .Title = title, .Description = description, .HostPolicy = hostPolicy
+        }
+        ' choices format: "value=Label;value=Label" (a part without "=" uses the value as label)
+        If choices <> "" Then
+            For Each part In choices.Split(";"c)
+                Dim i = part.IndexOf("="c)
+                If i < 0 Then
+                    o.Choices.Add(New KeyValuePair(Of String, String)(part, part))
+                Else
+                    o.Choices.Add(New KeyValuePair(Of String, String)(part.Substring(0, i), part.Substring(i + 1)))
+                End If
+            Next
+        End If
+        Options.Add(o)
+    End Sub
+
+    Private Sub DefineOptions()
+        Dim T = EditorKind.Toggle, C = EditorKind.Choice, E = EditorKind.EditableChoice, X = EditorKind.Text, N = EditorKind.Number
+
+        ' Display
+        Add("Display", "use multimon", "i", "0", T, "Use all monitors", "RemoteApp windows can be moved to and maximized on any local monitor.")
+        Add("Display", "selectedmonitors", "s", "", X, "Selected monitors", "Comma separated display IDs (list them with mstsc /l). Empty uses all. Needs 'Use all monitors'.")
+        Add("Display", "maximizetocurrentdisplays", "i", "0", T, "Maximize to current monitor", "A maximized window fills only the monitor it is on.")
+        Add("Display", "dynamic resolution", "i", "1", T, "Dynamic resolution", "Remote resolution and scaling follow changes of the local displays.")
+        Add("Display", "desktopscalefactor", "i", "", C, "Scale factor", "Scaling of the remote session. Default follows the local display.",
+            "=Default;100=100%;125=125%;150=150%;175=175%;200=200%;250=250%;300=300%;400=400%;500=500%")
+        Add("Display", "session bpp", "i", "32", C, "Color depth", "", "15=15 bit;16=16 bit;24=24 bit;32=32 bit")
+        Add("Display", "allow font smoothing", "i", "0", T, "Font smoothing", "Smoother (ClearType) text in remote windows.")
+
+        ' Redirection
+        Add("Redirection", "redirectclipboard", "i", "1", T, "Clipboard", "Copy and paste between this computer and the remote apps.", hostPolicy:=True)
+        Add("Redirection", "drivestoredirect", "s", "", E, "Drives", "Empty: none.  *: all drives.  DynamicDrives: drives connected later.  Or a list such as C:;D:", ";*=*;DynamicDrives=DynamicDrives", True)
+        Add("Redirection", "redirectprinters", "i", "1", T, "Printers", "Local printers are available in the remote apps.", hostPolicy:=True)
+        Add("Redirection", "redirectcomports", "i", "0", T, "Serial (COM) ports", "Local COM ports are available on the host.", hostPolicy:=True)
+        Add("Redirection", "redirectsmartcards", "i", "1", T, "Smart cards", "")
+        Add("Redirection", "redirectwebauthn", "i", "1", T, "WebAuthn", "Windows Hello and security keys in the remote session.")
+        Add("Redirection", "redirectlocation", "i", "0", T, "Location", "Shares the location of this computer with the host.")
+        Add("Redirection", "devicestoredirect", "s", "", E, "Plug and Play devices", "Empty: none.  *: all.  DynamicDevices: devices connected later.  Or hardware IDs.", ";*=*;DynamicDevices=DynamicDevices", True)
+        Add("Redirection", "usbdevicestoredirect", "s", "", E, "USB devices", "Empty: none.  *: all supported USB devices.  Or device instance paths.", ";*=*", True)
+        Add("Redirection", "camerastoredirect", "s", "", E, "Cameras", "Empty: none.  *: all cameras.  Or a list of camera IDs.", ";*=*")
+        Add("Redirection", "encode redirected video capture", "i", "1", T, "Encode camera video", "Compresses redirected camera video before sending it.")
+        Add("Redirection", "redirected video capture encoding quality", "i", "0", C, "Camera video quality", "", "0=High compression;1=Medium compression;2=Low compression (best quality)")
+
+        ' Audio
+        Add("Audio", "audiomode", "i", "0", C, "Sound playback", "Where the sound of the remote apps is played.", "0=On this computer;1=On the remote computer;2=Do not play", True)
+        Add("Audio", "audiocapturemode", "i", "0", T, "Microphone", "Sends the local microphone to the remote apps.", hostPolicy:=True)
+        Add("Audio", "audioqualitymode", "i", "0", C, "Audio quality", "", "0=Adjust to bandwidth;1=Medium;2=Uncompressed")
+
+        ' Session
+        Add("Session", "disableconnectionsharing", "i", "0", T, "Separate session", "Starts a new session for this app. When off, the app joins an open session to the same host and the settings in this file are ignored until all remote apps are closed.")
+        Add("Session", "autoreconnection enabled", "i", "1", T, "Reconnect automatically", "Reconnects when the connection drops, for example after the VM resumes.")
+        Add("Session", "autoreconnect max retries", "i", "20", N, "Reconnect attempts", "Maximum number of reconnect attempts (up to 200).")
+        Add("Session", "remoteapplicationcmdline", "s", "", X, "Command line arguments", "Passed to the app. The app must allow command line arguments.")
+        Add("Session", "shell working directory", "s", "", X, "Working directory", "Folder on the host the app starts in.")
+        Add("Session", "remoteapplicationexpandworkingdir", "i", "0", T, "Expand working directory on host", "Environment variables in the working directory are expanded on the host.")
+        Add("Session", "keyboardhook", "i", "2", C, "Windows key combinations", "Where shortcuts such as Alt+Tab are applied.", "0=On this computer;1=On the remote computer;2=Remote only in full screen")
+        Add("Session", "disableremoteappcapscheck", "i", "0", T, "Skip RemoteApp capability check", "Needed for Windows 7 hosts.")
+
+        ' Sign-in and security
+        Add("Sign-in and security", "username", "s", "", X, "User name", "")
+        Add("Sign-in and security", "domain", "s", "", X, "Domain", "")
+        Add("Sign-in and security", "prompt for credentials", "i", "0", T, "Always ask for credentials", "")
+        Add("Sign-in and security", "promptcredentialonce", "i", "1", T, "Ask for credentials once", "Reuse the gateway credentials for the host.")
+        Add("Sign-in and security", "public mode", "i", "0", T, "Public mode", "Does not store credentials or cache on this computer.")
+        Add("Sign-in and security", "authentication level", "i", "2", C, "Server authentication", "What happens when the host identity cannot be verified.", "0=Connect without warning;1=Do not connect;2=Warn me;3=Not required")
+        Add("Sign-in and security", "enablecredsspsupport", "i", "1", T, "Network Level Authentication (CredSSP)", "")
+        Add("Sign-in and security", "negotiate security layer", "i", "1", T, "Negotiate security layer", "Off uses the older RDP security layer.")
+        Add("Sign-in and security", "enablerdsaadauth", "i", "0", T, "Microsoft Entra ID sign-in", "")
+        Add("Sign-in and security", "targetisaadjoined", "i", "0", T, "Host is Entra ID joined (legacy)", "Replaced by Microsoft Entra ID sign-in.")
+        Add("Sign-in and security", "kdcproxyname", "s", "", X, "KDC proxy", "Fully qualified name of a KDC proxy.")
+        Add("Sign-in and security", "gatewaycredentialssource", "i", "4", C, "Gateway sign-in method", "",
+            "0=Password (NTLM);1=Smart card;2=Current Windows user;3=Ask, basic authentication;4=Let me choose later;5=Cookie")
+
+        ' Performance
+        Add("Performance", "connection type", "i", "2", C, "Connection type", "Preset for the performance settings.",
+            "1=Modem;2=Low-speed broadband;3=Satellite;4=High-speed broadband;5=WAN;6=LAN;7=Detect automatically")
+        Add("Performance", "bandwidthautodetect", "i", "1", T, "Detect bandwidth", "")
+        Add("Performance", "networkautodetect", "i", "1", T, "Detect network type", "")
+        Add("Performance", "compression", "i", "1", T, "Compression", "")
+        Add("Performance", "bitmapcachepersistenable", "i", "1", T, "Persistent bitmap cache", "Caches images on disk to speed up drawing.")
+        Add("Performance", "bitmapcachesize", "i", "1500", N, "Bitmap cache size (KB)", "Memory cache size, up to 32000.")
+        Add("Performance", "videoplaybackmode", "i", "1", T, "Optimized video playback", "")
+        Add("Performance", "disable menu anims", "i", "1", T, "Disable menu animations", "")
+        Add("Performance", "disable full window drag", "i", "1", T, "Outline only when dragging", "Shows only the window outline while moving it.")
+        Add("Performance", "disable themes", "i", "0", T, "Disable themes", "")
+        Add("Performance", "allow desktop composition", "i", "0", T, "Desktop composition", "Transparency and shadows in remote windows.")
+    End Sub
+
+#End Region
+
+#Region "UI"
+
+    Private Sub BuildUi()
+        Text = "RDP Options"
+        Font = UiFont(9)
+        BackColor = WindowBack
+        StartPosition = FormStartPosition.CenterParent
+        ClientSize = New Size(900, 620)
+        MinimumSize = New Size(760, 480)
+        MinimizeBox = False
+        ShowInTaskbar = False
+        KeyPreview = True
+
+        ' Footer
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .BackColor = WindowBack, .Padding = New Padding(24, 14, 24, 14)}
+        Dim leftButtons As New FlowLayoutPanel With {.Dock = DockStyle.Left, .Width = 360, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False}
+        Dim rightButtons As New FlowLayoutPanel With {.Dock = DockStyle.Right, .Width = 260, .FlowDirection = FlowDirection.RightToLeft, .WrapContents = False}
+        Dim saveButton = MakeButton("Save", True)
+        Dim cancelButton = MakeButton("Cancel")
+        Dim recommendedButton = MakeButton("Recommended")
+        Dim resetButton = MakeButton("Reset all")
+        recommendedButton.Margin = New Padding(0)
+        rightButtons.Controls.Add(saveButton)
+        rightButtons.Controls.Add(cancelButton)
+        leftButtons.Controls.Add(recommendedButton)
+        leftButtons.Controls.Add(resetButton)
+        footer.Controls.Add(rightButtons)
+        footer.Controls.Add(leftButtons)
+        AcceptButton = saveButton
+        Me.CancelButton = cancelButton
+
+        AddHandler saveButton.Click, Sub(s, e)
+                                         Saved = True
+                                         Close()
+                                     End Sub
+        AddHandler cancelButton.Click, Sub(s, e) Close()
+        AddHandler recommendedButton.Click, Sub(s, e)
+                                                SetAllDefaults()
+                                                ApplyRows(RecommendedDefaultOptions)
+                                            End Sub
+        AddHandler resetButton.Click, Sub(s, e) SetAllDefaults()
+
+        ' Navigation
+        Dim nav As New Panel With {.Dock = DockStyle.Left, .Width = 210, .BackColor = WindowBack, .Padding = New Padding(16, 4, 8, 8)}
+        SearchBox = New TextBox With {.Dock = DockStyle.Top, .Font = UiFont(10)}
+        SetCue(SearchBox, "Search settings")
+        NavList = New ListBox With {
+            .Dock = DockStyle.Fill,
+            .BorderStyle = BorderStyle.None,
+            .BackColor = WindowBack,
+            .DrawMode = DrawMode.OwnerDrawFixed,
+            .ItemHeight = 34,
+            .IntegralHeight = False
+        }
+        NavList.Items.Add("All settings")
+        NavList.Items.Add("Changed")
+        For Each c In Categories
+            NavList.Items.Add(c)
+        Next
+        AddHandler NavList.DrawItem, AddressOf DrawNavItem
+        AddHandler NavList.SelectedIndexChanged, Sub(s, e) ShowCards()
+        AddHandler SearchBox.TextChanged, Sub(s, e) ShowCards()
+        Dim spacer As New Panel With {.Dock = DockStyle.Top, .Height = 10}
+        nav.Controls.Add(NavList)
+        nav.Controls.Add(spacer)
+        nav.Controls.Add(SearchBox)
+
+        ' Cards
+        ScrollHost = New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = WindowBack, .Padding = New Padding(8, 4, 24, 16)}
+        CardFlow = New FlowLayoutPanel With {
+            .FlowDirection = FlowDirection.TopDown,
+            .WrapContents = False,
+            .AutoSize = True,
+            .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            .BackColor = WindowBack,
+            .Location = New Point(8, 4)
+        }
+        EmptyLabel = New Label With {.Text = "No settings match.", .ForeColor = TextSecondary, .AutoSize = True, .Font = UiFont(10), .Margin = New Padding(0, 16, 0, 0)}
+        ScrollHost.Controls.Add(CardFlow)
+        AddHandler ScrollHost.Resize, Sub(s, e) ResizeCards()
+
+        Controls.Add(ScrollHost)
+        Controls.Add(nav)
+        Controls.Add(footer)
+        Controls.Add(MakeHeader("RDP options", "Saved in the .rdp file. Only settings that differ from the default are written."))
+
+        ' Build one card per option
+        For Each o In Options
+            Dim editor = CreateEditor(o)
+            Editors(o.RdpName) = editor
+            Cards(o.RdpName) = MakeSettingCard(o.Title, o.Description, editor, If(o.HostPolicy, HostPolicyNote, ""))
+            Values(o.RdpName) = o.DefaultValue
         Next
 
-        ' Set the selected item in OptionsListBox and load the selected option
-        OptionsListBox.SelectedIndex = selectedRow
-        LoadSelected()
+        NavList.SelectedIndex = 0
+    End Sub
 
-        ' Show the form
-        ShowDialog()
+    Private Declare Unicode Function SendMessage Lib "user32.dll" Alias "SendMessageW" (hWnd As IntPtr, msg As Integer, wParam As IntPtr, lParam As String) As IntPtr
 
-        ' Export saved options and return the result
-        Dim SavedOptions As String(,) = ExportSavedOptionsAsArray()
-        Return SavedOptions
+    Private Sub SetCue(box As TextBox, cue As String)
+        ' Placeholder text (EM_SETCUEBANNER); ignored where not supported
+        AddHandler box.HandleCreated, Sub(s, e)
+                                          Try
+                                              SendMessage(box.Handle, &H1501, New IntPtr(1), cue)
+                                          Catch
+                                          End Try
+                                      End Sub
+    End Sub
 
-        ' Dispose of the form
-        Dispose()
-    End Function
+    Private Sub DrawNavItem(sender As Object, e As DrawItemEventArgs)
+        If e.Index < 0 Then Return
+        Dim selected = (e.State And DrawItemState.Selected) = DrawItemState.Selected
+        Dim rect = e.Bounds
+        Using back As New SolidBrush(If(selected, Color.FromArgb(230, 230, 230), WindowBack))
+            e.Graphics.FillRectangle(back, rect)
+        End Using
+        If selected Then
+            Using bar As New SolidBrush(Accent)
+                e.Graphics.FillRectangle(bar, rect.X, rect.Y + 9, 3, rect.Height - 18)
+            End Using
+        End If
+        Dim label = NavList.Items(e.Index).ToString()
+        If e.Index = 1 Then label &= " (" & ChangedCount() & ")"
+        TextRenderer.DrawText(e.Graphics, label, UiFont(10), New Rectangle(rect.X + 12, rect.Y, rect.Width - 12, rect.Height), TextPrimary, TextFormatFlags.VerticalCenter Or TextFormatFlags.Left)
+    End Sub
 
-    ' Load additional options and update the changed options array
-    Private Sub LoadAdditionalOptions(additionalOptions As String(,))
-        If additionalOptions.Length > 1 Then
-            For row As Integer = 0 To optionsList.GetLength(0) - 1
-                For additionalOptionRow As Integer = 0 To additionalOptions.GetLength(0) - 1
-                    If optionsList(row, 1) = additionalOptions(additionalOptionRow, 1) Then
-                        changedOptions(row, 3) = additionalOptions(additionalOptionRow, 3)
-                    End If
+    Private Function CreateEditor(o As RdpOption) As Control
+        Select Case o.Kind
+            Case EditorKind.Toggle
+                Dim cb = MakeToggle()
+                AddHandler cb.CheckedChanged, Sub(s, e) SetValue(o, If(cb.Checked, "1", "0"))
+                Return cb
+
+            Case EditorKind.Choice
+                Dim combo As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat}
+                For Each c In o.Choices
+                    combo.Items.Add(c.Value)
                 Next
+                AddHandler combo.SelectedIndexChanged, Sub(s, e)
+                                                           If combo.SelectedIndex >= 0 AndAlso combo.SelectedIndex < o.Choices.Count Then
+                                                               SetValue(o, o.Choices(combo.SelectedIndex).Key)
+                                                           End If
+                                                       End Sub
+                Return combo
+
+            Case EditorKind.EditableChoice
+                Dim combo As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDown, .FlatStyle = FlatStyle.Flat}
+                For Each c In o.Choices
+                    If c.Key <> "" Then combo.Items.Add(c.Key)
+                Next
+                AddHandler combo.TextChanged, Sub(s, e) SetValue(o, combo.Text.Trim())
+                Return combo
+
+            Case EditorKind.Number
+                Dim tb As New TextBox With {.BorderStyle = BorderStyle.FixedSingle}
+                AddHandler tb.KeyPress, Sub(s, e)
+                                            If Not Char.IsDigit(e.KeyChar) AndAlso Not Char.IsControl(e.KeyChar) Then e.Handled = True
+                                        End Sub
+                AddHandler tb.TextChanged, Sub(s, e) SetValue(o, If(tb.Text.Trim() = "", o.DefaultValue, tb.Text.Trim()))
+                Return tb
+
+            Case Else
+                Dim tb As New TextBox With {.BorderStyle = BorderStyle.FixedSingle}
+                AddHandler tb.TextChanged, Sub(s, e) SetValue(o, tb.Text.Replace(vbCr, "").Replace(vbLf, ""))
+                Return tb
+        End Select
+    End Function
+
+    Private Sub SetValue(o As RdpOption, value As String)
+        If Loading Then Return
+        Values(o.RdpName) = value
+        UpdateCardState(o)
+        NavList.Invalidate()
+    End Sub
+
+    Private Sub UpdateCardState(o As RdpOption)
+        Cards(o.RdpName).Modified = (Values(o.RdpName) <> o.DefaultValue)
+    End Sub
+
+    ''' <summary>Puts a value into the editor of an option without raising change events.</summary>
+    Private Sub ShowValue(o As RdpOption)
+        Dim value = Values(o.RdpName)
+        Dim editor = Editors(o.RdpName)
+        Loading = True
+        Select Case o.Kind
+            Case EditorKind.Toggle
+                CType(editor, CheckBox).Checked = (value = "1")
+            Case EditorKind.Choice
+                Dim combo = CType(editor, ComboBox)
+                Dim index = o.Choices.FindIndex(Function(c) c.Key = value)
+                If index < 0 Then
+                    ' Value not in the list (e.g. typed in an older version): keep it as a custom entry
+                    o.Choices.Add(New KeyValuePair(Of String, String)(value, "Custom: " & value))
+                    combo.Items.Add("Custom: " & value)
+                    index = o.Choices.Count - 1
+                End If
+                combo.SelectedIndex = index
+            Case Else
+                editor.Text = value
+        End Select
+        Loading = False
+        UpdateCardState(o)
+    End Sub
+
+    Private Function MatchesFilter(o As RdpOption) As Boolean
+        Dim q = SearchBox.Text.Trim().ToLowerInvariant()
+        If q <> "" Then
+            Return o.Title.ToLowerInvariant().Contains(q) OrElse o.Description.ToLowerInvariant().Contains(q) OrElse o.RdpName.Contains(q)
+        End If
+        Select Case NavList.SelectedIndex
+            Case 0 : Return True
+            Case 1 : Return Values(o.RdpName) <> o.DefaultValue
+            Case Else : Return o.Category = NavList.SelectedItem.ToString()
+        End Select
+    End Function
+
+    Private Sub ShowCards()
+        If NavList.SelectedIndex < 0 Then Return
+        CardFlow.SuspendLayout()
+        CardFlow.Controls.Clear()
+        For Each category In Categories
+            Dim first = True
+            For Each o In Options.Where(Function(x) x.Category = category AndAlso MatchesFilter(x))
+                If first Then
+                    CardFlow.Controls.Add(MakeSectionHeader(category))
+                    first = False
+                End If
+                CardFlow.Controls.Add(Cards(o.RdpName))
             Next
+        Next
+        If CardFlow.Controls.Count = 0 Then
+            EmptyLabel.Text = If(NavList.SelectedIndex = 1 AndAlso SearchBox.Text.Trim() = "", "No changed settings. The .rdp file uses the defaults.", "No settings match.")
+            CardFlow.Controls.Add(EmptyLabel)
         End If
+        CardFlow.ResumeLayout()
+        ResizeCards()
+        ScrollHost.AutoScrollPosition = New Point(0, 0)
     End Sub
 
-    ' Handle the selection change in OptionsListBox
-    Private Sub OptionsListBox_SelectedIndexChanged(sender As Object, e As EventArgs) Handles OptionsListBox.SelectedIndexChanged
-        If OptionsListBox.SelectedItems.Count = 1 Then
-            selectedRow = OptionsListBox.SelectedIndex
-            LoadSelected()
-        End If
+    Private Sub ResizeCards()
+        Dim w = ScrollHost.ClientSize.Width - ScrollHost.Padding.Horizontal
+        If w < 300 Then w = 300
+        For Each c As Control In CardFlow.Controls
+            If c IsNot EmptyLabel Then c.Width = w
+        Next
     End Sub
 
-    ' Load the details of the selected option into the description and value textboxes
-    Private Sub LoadSelected()
-        Dim descriptionText = "# " & optionsList(selectedRow, 1) & vbCrLf & vbCrLf
-        descriptionText = descriptionText & optionsList(selectedRow, 4).Replace("\n", vbCrLf)
-        Dim valueText = changedOptions(selectedRow, 3)
+#End Region
 
-        If optionsList(selectedRow, 3) <> "" Then
-            descriptionText = descriptionText & vbCrLf & vbCrLf & "Default: " & optionsList(selectedRow, 3)
-        End If
+#Region "Values"
 
-        DescriptionTextBox.Text = descriptionText
-        ValueTextBox.Text = valueText
+    Private Sub SetAllDefaults()
+        For Each o In Options
+            Values(o.RdpName) = o.DefaultValue
+            ShowValue(o)
+        Next
+        NavList.Invalidate()
+        ShowCards()
     End Sub
 
-    ' Handle the change in the value textbox
-    Private Sub ValueTextBox_TextChanged(sender As Object, e As EventArgs) Handles ValueTextBox.TextChanged
-        If changedOptions(selectedRow, 3) <> ValueTextBox.Text Then
-            changedOptions(selectedRow, 3) = ValueTextBox.Text
-            UpdateChangedOptions()
-        End If
-    End Sub
-
-    ' Update the ChangedOptionsListView with any changes
-    Private Sub UpdateChangedOptions()
-        ChangedOptionsListView.Items.Clear()
-
-        For row As Integer = 0 To optionsList.GetLength(0) - 1
-            If optionsList(row, 3) <> changedOptions(row, 3) Then
-                Dim newItem As ListViewItem = ChangedOptionsListView.Items.Add(changedOptions(row, 1))
-                newItem.SubItems.Add(changedOptions(row, 2))
-                newItem.SubItems.Add(changedOptions(row, 3))
+    ''' <summary>Applies rows in the format key, rdp name, type, value. Unknown options are ignored.</summary>
+    Private Sub ApplyRows(rows As String(,))
+        If rows Is Nothing OrElse rows.Length = 0 OrElse rows.GetLength(1) < 4 Then Return
+        For r = 0 To rows.GetLength(0) - 1
+            Dim name = rows(r, 1)
+            Dim o = Options.Find(Function(x) x.RdpName = name)
+            If o IsNot Nothing AndAlso rows(r, 3) IsNot Nothing Then
+                Values(o.RdpName) = rows(r, 3)
+                ShowValue(o)
             End If
         Next
+        NavList.Invalidate()
+        ShowCards()
     End Sub
 
-    ' Export only the modified options as an array
-    Private Function ExportSavedOptionsAsArray()
-        Dim selectedIndicesList As New List(Of Integer)
-
-        For row As Integer = 0 To optionsList.GetLength(0) - 1
-            If optionsList(row, 3) <> changedOptions(row, 3) Then
-                selectedIndicesList.Add(row)
-            End If
-        Next
-
-        Dim selectedIndices() As Integer = selectedIndicesList.ToArray()
-
-        Dim changedOptionsNoDesc As String(,) = RemoveDescriptions(changedOptions)
-        Return SelectRows(changedOptionsNoDesc, selectedIndices)
+    Private Function ChangedCount() As Integer
+        Return Options.Where(Function(o) Values(o.RdpName) <> o.DefaultValue).Count()
     End Function
 
-    ' Select specific rows from the array
-    Function SelectRows(originalArray As String(,), selectedIndices() As Integer) As String(,)
-        Dim numSelectedRows As Integer = selectedIndices.Length
-        Dim numCols As Integer = originalArray.GetLength(1)
-
-        ' Create a new array with the selected rows
-        Dim newArray(numSelectedRows - 1, numCols - 1) As String
-
-        ' Copy the selected rows from the original array
-        For i As Integer = 0 To numSelectedRows - 1
-            Dim rowIndex As Integer = selectedIndices(i)
-            For j As Integer = 0 To numCols - 1
-                newArray(i, j) = originalArray(rowIndex, j)
-            Next
+    Private Function ExportRows() As String(,)
+        Dim changed = Options.Where(Function(o) Values(o.RdpName) <> o.DefaultValue).ToList()
+        ' Zero rows when nothing changed, as the callers expect
+        Dim rows(changed.Count - 1, 3) As String
+        For i = 0 To changed.Count - 1
+            rows(i, 0) = changed(i).Key
+            rows(i, 1) = changed(i).RdpName
+            rows(i, 2) = changed(i).Type
+            rows(i, 3) = Values(changed(i).RdpName)
         Next
-
-        Return newArray
+        Return rows
     End Function
 
-    ' Remove descriptions from the array
-    Function RemoveDescriptions(originalArray(,) As String) As String(,)
-        Dim numRows As Integer = originalArray.GetLength(0)
-        Dim numColumns As Integer = Math.Min(originalArray.GetLength(1), 4)
-
-        Dim newArray(numRows - 1, numColumns - 1) As String
-
-        For i As Integer = 0 To numRows - 1
-            For j As Integer = 0 To numColumns - 1
-                newArray(i, j) = originalArray(i, j)
-            Next
-        Next
-
-        Return newArray
+    ''' <summary>
+    ''' Opens the editor. Returns the changed options (key, rdp name, type, value),
+    ''' or the original options if the window is cancelled.
+    ''' </summary>
+    Public Function EditAdditionalOptions(additionalOptions As String(,)) As String(,)
+        Saved = False
+        SetAllDefaults()
+        ApplyRows(additionalOptions)
+        NavList.SelectedIndex = If(ChangedCount() > 0, 1, 0)
+        ShowDialog()
+        Dim result = If(Saved, ExportRows(), additionalOptions)
+        Dispose()
+        Return result
     End Function
 
-    ' Handle the Close button being clicked
-    Private Sub SaveButton_Click(sender As Object, e As EventArgs) Handles SaveButton.Click
-        Me.Close()
-    End Sub
+#End Region
 
-    ' Handles the Reset button being clicked, resets all options to RDP defaults (so they are not active)
-    Private Sub ResetButton_Click(sender As Object, e As EventArgs) Handles ResetButton.Click
-        CopyOptions()
-        UpdateChangedOptions()
-        LoadSelected()
-    End Sub
-
-    ' Handles the Defaults button being clicked, clears all options and adds all recommended default options
-    Private Sub DefaultsButton_Click(sender As Object, e As EventArgs) Handles DefaultsButton.Click
-        CopyOptions()
-        LoadAdditionalOptions(RecommendedDefaultOptions)
-        UpdateChangedOptions()
-        LoadSelected()
-    End Sub
-
-    ' Handles items in the Changed Options ListView being clicked/selected, scrolls to the selected option in the main Options ListBox
-    Private Sub ChangedOptionsListView_SelectedIndexChanged(sender As Object, e As EventArgs) Handles ChangedOptionsListView.SelectedIndexChanged
-        ScrollToSelectedOption()
-        ChangedOptionsListView.Focus()
-    End Sub
-
-    ' As above, scrolls to the selected option in the main Options ListBox
-    Private Sub ScrollToSelectedOption()
-        If ChangedOptionsListView.SelectedItems.Count > 0 Then
-            Dim selectedOptionName As String = ChangedOptionsListView.SelectedItems(0).Text
-            OptionsListBox.SelectedItem = selectedOptionName
-        End If
-    End Sub
-
-    Private Sub ResetValueButton_Click(sender As Object, e As EventArgs) Handles ResetValueButton.Click
-        If ValueTextBox.Text <> optionsList(selectedRow, 3) Then
-            changedOptions(selectedRow, 3) = optionsList(selectedRow, 3)
-            LoadSelected()
-            UpdateChangedOptions()
-        End If
-    End Sub
 End Class
