@@ -2,8 +2,10 @@ name: Build and release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,7 @@ jobs:
           Compress-Archive -Path "$out/*" -DestinationPath "$out.zip"
           Get-FileHash "$out.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $out.zip" } | Out-File -Encoding ascii "$out.zip.sha256"
           "ZIP=$out.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -42,8 +45,14 @@ jobs:
             ${{ env.ZIP }}.sha256
 
       - name: Create release
-        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" "${{ env.ZIP }}" "${{ env.ZIP }}.sha256" --repo "${{ github.repository }}" --title "RemoteApp Tool ${{ github.ref_name }}" --notes-file .github/release-notes.md
+        run: |
+          $tag = "v$env:VERSION"
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag already exists, skipping. Bump the version in AssemblyInfo.vb to publish a new one."
+            exit 0
+          }
+          gh release create $tag "${{ env.ZIP }}" "${{ env.ZIP }}.sha256" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "RemoteApp Tool $env:VERSION" --notes-file .github/release-notes.md
