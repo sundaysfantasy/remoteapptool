@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0.
 
-New in 6.2.0.0:
+New in 6.2.1.0:
+- Host Options: "One session per user" switch (fSingleSessionPerUser). An RDP or RemoteApp connection of the same user takes over the existing session, including the console session.
+
+6.2.0.0:
 - New RDP Options window: settings grouped by category (Display, Redirection, Audio, Session, Sign-in and security, Performance), switches and drop-down lists instead of raw values, search, and a "Changed" view. Changed settings are marked.
 - Removed RDP options that have no effect on RemoteApp connections (desktop size, screen mode, wallpaper, connection bar, smart sizing, SuperPan, span monitors, console/admin session and similar).
 - Cancel in RDP Options now discards the changes.

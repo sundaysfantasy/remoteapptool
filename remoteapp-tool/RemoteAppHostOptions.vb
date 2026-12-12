@@ -11,6 +11,7 @@ Public Class RemoteAppHostOptions
 
     Private Const AllowListKey As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList"
     Private Const PolicyKeyPath As String = "SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services"
+    Private Const TerminalServerKey As String = "SYSTEM\CurrentControlSet\Control\Terminal Server"
 
     ' Redirection policies: registry value (1 = blocked, 0 = allowed, missing = not configured), title, description
     Private ReadOnly RedirectionPolicies As String(,) = {
@@ -47,6 +48,7 @@ Public Class RemoteAppHostOptions
     Private DisconnectedCombo As ComboBox
     Private IdleCombo As ComboBox
     Private LogoffToggle As CheckBox
+    Private SingleSessionToggle As CheckBox
     Private ReadOnly PolicyCombos As New Dictionary(Of String, ComboBox)
     Private CardFlow As FlowLayoutPanel
     Private ScrollHost As Panel
@@ -108,6 +110,8 @@ Public Class RemoteAppHostOptions
         CardFlow.Controls.Add(MakeSettingCard("Disconnect idle sessions after", "Time without keyboard or mouse input.", IdleCombo))
         LogoffToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Log off when a time limit is reached", "Ends the session instead of disconnecting it. Unsaved work in the remote apps is lost.", LogoffToggle))
+        SingleSessionToggle = MakeToggle()
+        CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session.", SingleSessionToggle))
 
         ' Redirection policy
         CardFlow.Controls.Add(MakeSectionHeader("Device redirection"))
@@ -190,6 +194,10 @@ Public Class RemoteAppHostOptions
         SetTimeout(IdleCombo, readPolicy("MaxIdleTime"))
         LogoffToggle.Checked = readPolicy("fResetBroken") = 1
 
+        ' Missing value: Windows default is one session per user
+        Dim terminalServer = Registry.LocalMachine.OpenSubKey(TerminalServerKey, False)
+        SingleSessionToggle.Checked = terminalServer Is Nothing OrElse Convert.ToInt32(terminalServer.GetValue("fSingleSessionPerUser", 1)) = 1
+
         For Each policyName In PolicyCombos.Keys
             Select Case readPolicy(policyName)
                 Case -1 : PolicyCombos(policyName).SelectedIndex = 0
@@ -205,6 +213,10 @@ Public Class RemoteAppHostOptions
         Try
             Using allowList = Registry.LocalMachine.CreateSubKey(AllowListKey)
                 allowList.SetValue("fDisabledAllowList", If(DisableAllowListToggle.Checked, 1, 0), RegistryValueKind.DWord)
+            End Using
+
+            Using terminalServer = Registry.LocalMachine.CreateSubKey(TerminalServerKey)
+                terminalServer.SetValue("fSingleSessionPerUser", If(SingleSessionToggle.Checked, 1, 0), RegistryValueKind.DWord)
             End Using
 
             Using policy = Registry.LocalMachine.CreateSubKey(PolicyKeyPath)
