@@ -98,7 +98,7 @@ De acum aplicatiile pornesc fara sa ceara parola.
 |---|---|
 | pornesti o aplicatie | click pe iconita din tray > numele aplicatiei |
 | deschizi fisierele din VM | click pe iconita > **File Explorer** |
-| intri pe desktopul VM-ului | click pe iconita > **Full desktop** (ecran complet) |
+| intri pe desktopul VM-ului | click pe iconita > **Full desktop** (fereastra redimensionabila). Fara wrapper preia sesiunea din consola VMware; cu wrapper are sesiunea ei. |
 | inchizi conexiunea, dar aplicatiile sa ramana deschise in VM | Sessions > VM > **Disconnect**; la urmatoarea pornire a oricarei aplicatii le regasesti |
 | inchizi tot (inclusiv sesiunea ramasa dupa ce ai dat X) | Sessions > VM > **Log off** |
 | schimbi parola salvata | Sessions > VM > **Change saved credentials...** |

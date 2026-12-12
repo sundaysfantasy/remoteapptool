@@ -163,10 +163,24 @@ Module RdpConnections
         StartRdp(TempRdpPath("File Explorer", host), lines)
     End Sub
 
-    ''' <summary>Full desktop of the VM, full screen.</summary>
+    ''' <summary>
+    ''' Full desktop of the VM in a window (70% of the screen). The remote resolution
+    ''' follows the window size when it is resized (dynamic resolution).
+    ''' </summary>
     Public Sub LaunchDesktop(host As String, template As RdpApp)
-        Dim lines = BaseLines(host, template)
-        lines.Add("screen mode id:i:2")
+        Dim lines = BaseLines(host, template).Where(Function(x)
+                                                        Dim l = x.ToLowerInvariant()
+                                                        Return Not (l.StartsWith("dynamic resolution:") OrElse l.StartsWith("smart sizing:") OrElse
+                                                                    l.StartsWith("use multimon:") OrElse l.StartsWith("desktopwidth:") OrElse
+                                                                    l.StartsWith("desktopheight:") OrElse l.StartsWith("winposstr:"))
+                                                    End Function).ToList()
+        Dim area = Screen.PrimaryScreen.WorkingArea
+        lines.Add("screen mode id:i:1")
+        lines.Add("use multimon:i:0")
+        lines.Add("dynamic resolution:i:1")
+        lines.Add("smart sizing:i:0")
+        lines.Add("desktopwidth:i:" & (area.Width * 7 \ 10))
+        lines.Add("desktopheight:i:" & (area.Height * 7 \ 10))
         StartRdp(TempRdpPath("Desktop", host), lines)
     End Sub
 

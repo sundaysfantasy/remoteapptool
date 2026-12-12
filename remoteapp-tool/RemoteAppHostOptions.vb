@@ -319,19 +319,21 @@ Public Class RemoteAppHostOptions
     End Sub
 
     Private Sub SaveLogoffEntry(enabled As Boolean)
-        SaveHiddenEntry(LogoffAppName, "Log off (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "logoff.exe"), enabled)
-        SaveHiddenEntry(ExplorerAppName, "File Explorer (RemoteApp Tray)", IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), enabled)
+        SaveHiddenEntry(LogoffAppName, "Log off (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "logoff.exe"), "", enabled)
+        ' Explorer always opens a window on This PC, so it does not try to start as the shell of the session
+        SaveHiddenEntry(ExplorerAppName, "File Explorer (RemoteApp Tray)", IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", enabled)
     End Sub
 
-    Private Sub SaveHiddenEntry(appName As String, fullName As String, exe As String, enabled As Boolean)
+    Private Sub SaveHiddenEntry(appName As String, fullName As String, exe As String, commandLine As String, enabled As Boolean)
         Dim path = AllowListKey & "\Applications\" & appName
         If enabled Then
             Using appKey = Registry.LocalMachine.CreateSubKey(path)
                 appKey.SetValue("Name", fullName, RegistryValueKind.String)
                 appKey.SetValue("Path", exe, RegistryValueKind.String)
                 appKey.SetValue("VPath", exe, RegistryValueKind.String)
-                appKey.SetValue("RequiredCommandLine", "", RegistryValueKind.String)
-                appKey.SetValue("CommandLineSetting", 0, RegistryValueKind.DWord)
+                ' CommandLineSetting: 0 = no arguments, 2 = always RequiredCommandLine
+                appKey.SetValue("RequiredCommandLine", commandLine, RegistryValueKind.String)
+                appKey.SetValue("CommandLineSetting", If(commandLine = "", 0, 2), RegistryValueKind.DWord)
                 appKey.SetValue("IconPath", exe, RegistryValueKind.String)
                 appKey.SetValue("IconIndex", 0, RegistryValueKind.DWord)
                 appKey.SetValue("ShowInTSWA", 0, RegistryValueKind.DWord)

@@ -1,6 +1,10 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.3.3.0:
+New in 6.3.4.0:
+- RemoteApp Tray: Full desktop opens in a window (70% of the screen); the remote resolution follows the window when it is resized.
+- File Explorer entry always opens This PC (save Host Options in the VM again to update the entry).
+
+6.3.3.0:
 - RemoteApp Tray: "Show icon on the taskbar" (on by default) keeps the icon next to the clock instead of the hidden icons menu.
 
 6.3.2.0:

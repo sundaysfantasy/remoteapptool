@@ -98,7 +98,9 @@ Public Class TrayProgram
             Dim template = apps.FirstOrDefault(Function(a) a.Host = h)
             Dim suffix = If(hosts.Count > 1, "   (" & h & ")", "")
             Menu.Items.Add(New ToolStripMenuItem("File Explorer" & suffix, Nothing, Sub(s, e) RunSafe(Sub() LaunchExplorer(h, template))))
-            Menu.Items.Add(New ToolStripMenuItem("Full desktop" & suffix, Nothing, Sub(s, e) RunSafe(Sub() LaunchDesktop(h, template))))
+            Menu.Items.Add(New ToolStripMenuItem("Full desktop" & suffix, Nothing, Sub(s, e) RunSafe(Sub() LaunchDesktop(h, template))) With {
+                .ToolTipText = "Without RDP Wrapper in the VM this takes over the session of the VMware console."
+            })
         Next
 
         ' Sessions per host
