@@ -1,0 +1,107 @@
+Imports Microsoft.Win32
+
+''' <summary>
+''' Settings of this computer as a Remote Desktop client, and of RemoteApp Tray itself.
+''' </summary>
+Module HostSettings
+
+    Private Const AppKeyPath As String = "Software\RemoteApp Tray"
+    Private Const RunKeyPath As String = "Software\Microsoft\Windows\CurrentVersion\Run"
+    Private Const RunValueName As String = "RemoteApp Tray"
+
+    ' April 2026 Remote Desktop update: dialog with all redirections off for every .rdp file.
+    ' RedirectionWarningDialogVersion = 1 brings back the previous dialog (redirections as in the file).
+    Private Const ClientPolicyPath As String = "Software\Policies\Microsoft\Windows NT\Terminal Services\Client"
+    Private Const ClientUserPath As String = "Software\Microsoft\Terminal Server Client"
+
+    Public Property AppsFolder As String
+        Get
+            Using key = Registry.CurrentUser.OpenSubKey(AppKeyPath, False)
+                Dim value = If(key Is Nothing, Nothing, TryCast(key.GetValue("AppsFolder"), String))
+                If String.IsNullOrEmpty(value) Then
+                    value = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RemoteApp Tray", "Apps")
+                End If
+                Return value
+            End Using
+        End Get
+        Set(value As String)
+            Using key = Registry.CurrentUser.CreateSubKey(AppKeyPath)
+                key.SetValue("AppsFolder", value, RegistryValueKind.String)
+            End Using
+        End Set
+    End Property
+
+    Public Property StartWithWindows As Boolean
+        Get
+            Using key = Registry.CurrentUser.OpenSubKey(RunKeyPath, False)
+                Return key IsNot Nothing AndAlso key.GetValue(RunValueName) IsNot Nothing
+            End Using
+        End Get
+        Set(value As Boolean)
+            Using key = Registry.CurrentUser.CreateSubKey(RunKeyPath)
+                If value Then
+                    key.SetValue(RunValueName, """" & Application.ExecutablePath & """", RegistryValueKind.String)
+                Else
+                    key.DeleteValue(RunValueName, False)
+                End If
+            End Using
+        End Set
+    End Property
+
+    ''' <summary>True when the pre-April 2026 connection dialog is in use.</summary>
+    Public ReadOnly Property ClassicConnectionDialog As Boolean
+        Get
+            Using key = Registry.LocalMachine.OpenSubKey(ClientPolicyPath, False)
+                If key Is Nothing Then Return False
+                Return Convert.ToInt32(key.GetValue("RedirectionWarningDialogVersion", 0)) = 1
+            End Using
+        End Get
+    End Property
+
+    ''' <summary>Writes the policy value. Needs administrator rights.</summary>
+    Public Sub WriteClassicConnectionDialog(enabled As Boolean)
+        Using key = Registry.LocalMachine.CreateSubKey(ClientPolicyPath)
+            If enabled Then
+                key.SetValue("RedirectionWarningDialogVersion", 1, RegistryValueKind.DWord)
+            Else
+                key.DeleteValue("RedirectionWarningDialogVersion", False)
+            End If
+        End Using
+    End Sub
+
+    ''' <summary>Marks the one-time "opening Remote Desktop files" notice as accepted for this user.</summary>
+    Public Sub AcceptRdpLaunchNotice()
+        Using key = Registry.CurrentUser.CreateSubKey(ClientUserPath)
+            key.SetValue("RdpLaunchConsentAccepted", 1, RegistryValueKind.DWord)
+        End Using
+    End Sub
+
+    ''' <summary>
+    ''' Changes the classic dialog setting, starting an elevated copy of this program when needed.
+    ''' Returns True when the setting was applied.
+    ''' </summary>
+    Public Function SetClassicConnectionDialog(enabled As Boolean) As Boolean
+        If enabled Then AcceptRdpLaunchNotice()
+        Try
+            WriteClassicConnectionDialog(enabled)
+            Return True
+        Catch ex As UnauthorizedAccessException
+        Catch ex As Security.SecurityException
+        End Try
+
+        Try
+            Dim info As New ProcessStartInfo(Application.ExecutablePath, "--classic-dialog " & If(enabled, "on", "off")) With {
+                .Verb = "runas",
+                .UseShellExecute = True
+            }
+            Using p = Process.Start(info)
+                p.WaitForExit()
+                Return p.ExitCode = 0
+            End Using
+        Catch ex As ComponentModel.Win32Exception
+            ' The user cancelled the administrator prompt
+            Return False
+        End Try
+    End Function
+
+End Module

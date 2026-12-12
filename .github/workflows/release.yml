@@ -42,6 +42,7 @@ jobs:
           $out = "RemoteApp.Tool.$($version -replace '\.','')"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Copy-Item "remoteapp-tool/bin/Release/*" $out -Include *.exe,*.dll,*.config
+          Copy-Item "GHID.md" $out
           Compress-Archive -Path "$out/*" -DestinationPath "$out.zip"
           Get-FileHash "$out.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $out.zip" } | Out-File -Encoding ascii "$out.zip.sha256"
           "ZIP=$out.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV

@@ -12,6 +12,14 @@ Public Class RemoteAppHostOptions
     Private Const AllowListKey As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList"
     Private Const PolicyKeyPath As String = "SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services"
     Private Const TerminalServerKey As String = "SYSTEM\CurrentControlSet\Control\Terminal Server"
+    Private Const TermServiceParametersKey As String = "SYSTEM\CurrentControlSet\Services\TermService\Parameters"
+    Private Const DefaultServiceDll As String = "%SystemRoot%\System32\termsrv.dll"
+    Private Const UacKey As String = "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
+    Private Const LangBarKey As String = "Software\Microsoft\CTF\LangBar"
+    Private Const RdprrapUrl As String = "https://github.com/kernalix7/rdprrap/releases"
+
+    ' RemoteApp entry used by "Log off" in RemoteApp Tray (runs logoff.exe in the session)
+    Public Const LogoffAppName As String = "RemoteAppToolLogoff"
 
     ' Redirection policies: registry value (1 = blocked, 0 = allowed, missing = not configured), title, description
     Private ReadOnly RedirectionPolicies As String(,) = {
@@ -49,6 +57,13 @@ Public Class RemoteAppHostOptions
     Private IdleCombo As ComboBox
     Private LogoffToggle As CheckBox
     Private SingleSessionToggle As CheckBox
+    Private LogoffFromTrayToggle As CheckBox
+    Private HideLangBarToggle As CheckBox
+    Private UacToggle As CheckBox
+    Private WrapperToggle As CheckBox
+    Private WrapperStatusLabel As Label
+    Private WrapperDll As String
+    Private WrapperWasOn As Boolean
     Private ReadOnly PolicyCombos As New Dictionary(Of String, ComboBox)
     Private CardFlow As FlowLayoutPanel
     Private ScrollHost As Panel
@@ -112,6 +127,32 @@ Public Class RemoteAppHostOptions
         CardFlow.Controls.Add(MakeSettingCard("Log off when a time limit is reached", "Ends the session instead of disconnecting it. Unsaved work in the remote apps is lost.", LogoffToggle))
         SingleSessionToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session.", SingleSessionToggle))
+
+        LogoffFromTrayToggle = MakeToggle()
+        CardFlow.Controls.Add(MakeSettingCard("Allow log off from RemoteApp Tray", "Publishes a hidden entry that runs logoff.exe, used by Log off in RemoteApp Tray on the host.", LogoffFromTrayToggle))
+
+        ' Multiple sessions
+        CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
+        WrapperStatusLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = 44, .Margin = New Padding(0, 0, 0, 6)}
+        CardFlow.Controls.Add(WrapperStatusLabel)
+        WrapperToggle = MakeToggle()
+        CardFlow.Controls.Add(MakeSettingCard("Use RDP Wrapper", "Each RemoteApp connection and the console get their own session. Turn off 'One session per user' as well. Saving restarts the Remote Desktop service, which disconnects all remote sessions.", WrapperToggle))
+        Dim getWrapper = MakeButton("Open rdprrap releases")
+        getWrapper.Width = 220
+        AddHandler getWrapper.Click, Sub(s, e)
+                                         Try
+                                             Process.Start(RdprrapUrl)
+                                         Catch
+                                         End Try
+                                     End Sub
+        CardFlow.Controls.Add(MakeSettingCard("Install the wrapper", "rdprrap is the wrapper that winpodx installs. Download the release, then run as administrator: rdprrap-installer.exe install", getWrapper))
+
+        ' Remote app windows
+        CardFlow.Controls.Add(MakeSectionHeader("Remote app windows"))
+        UacToggle = MakeToggle()
+        CardFlow.Controls.Add(MakeSettingCard("Show administrator prompts in remote apps", "UAC prompts appear on the normal desktop instead of the secure desktop, which is never shown on the client. Less protection against other programs clicking the prompt.", UacToggle))
+        HideLangBarToggle = MakeToggle()
+        CardFlow.Controls.Add(MakeSettingCard("Hide the language bar", "Keeps the language bar of this computer off the client screen. Applies to the current user (" & Environment.UserName & ") from the next session.", HideLangBarToggle))
 
         ' Redirection policy
         CardFlow.Controls.Add(MakeSectionHeader("Device redirection"))
@@ -194,6 +235,23 @@ Public Class RemoteAppHostOptions
         SetTimeout(IdleCombo, readPolicy("MaxIdleTime"))
         LogoffToggle.Checked = readPolicy("fResetBroken") = 1
 
+        ' Log off entry
+        Using appKey = Registry.LocalMachine.OpenSubKey(AllowListKey & "\Applications\" & LogoffAppName, False)
+            LogoffFromTrayToggle.Checked = appKey IsNot Nothing
+        End Using
+
+        ' UAC on the secure desktop (missing value: 1)
+        Using uac = Registry.LocalMachine.OpenSubKey(UacKey, False)
+            UacToggle.Checked = uac IsNot Nothing AndAlso Convert.ToInt32(uac.GetValue("PromptOnSecureDesktop", 1)) = 0
+        End Using
+
+        ' Language bar: ShowStatus 3 = hidden
+        Using lang = Registry.CurrentUser.OpenSubKey(LangBarKey, False)
+            HideLangBarToggle.Checked = lang IsNot Nothing AndAlso Convert.ToInt32(lang.GetValue("ShowStatus", 4)) = 3
+        End Using
+
+        LoadWrapperState()
+
         ' Missing value: Windows default is one session per user
         Dim terminalServer = Registry.LocalMachine.OpenSubKey(TerminalServerKey, False)
         SingleSessionToggle.Checked = terminalServer Is Nothing OrElse Convert.ToInt32(terminalServer.GetValue("fSingleSessionPerUser", 1)) = 1
@@ -213,6 +271,16 @@ Public Class RemoteAppHostOptions
         Try
             Using allowList = Registry.LocalMachine.CreateSubKey(AllowListKey)
                 allowList.SetValue("fDisabledAllowList", If(DisableAllowListToggle.Checked, 1, 0), RegistryValueKind.DWord)
+            End Using
+
+            SaveLogoffEntry(LogoffFromTrayToggle.Checked)
+
+            Using uac = Registry.LocalMachine.CreateSubKey(UacKey)
+                uac.SetValue("PromptOnSecureDesktop", If(UacToggle.Checked, 0, 1), RegistryValueKind.DWord)
+            End Using
+
+            Using lang = Registry.CurrentUser.CreateSubKey(LangBarKey)
+                lang.SetValue("ShowStatus", If(HideLangBarToggle.Checked, 3, 4), RegistryValueKind.DWord)
             End Using
 
             Using terminalServer = Registry.LocalMachine.CreateSubKey(TerminalServerKey)
@@ -241,8 +309,85 @@ Public Class RemoteAppHostOptions
                     End Select
                 Next
             End Using
+            If WrapperToggle.Checked <> WrapperWasOn Then SaveWrapper(WrapperToggle.Checked)
         Catch ex As Exception
             MessageBox.Show("The host options could not be saved:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+    Private Sub SaveLogoffEntry(enabled As Boolean)
+        Dim path = AllowListKey & "\Applications\" & LogoffAppName
+        If enabled Then
+            Using appKey = Registry.LocalMachine.CreateSubKey(path)
+                Dim exe = IO.Path.Combine(Environment.SystemDirectory, "logoff.exe")
+                appKey.SetValue("Name", "Log off (RemoteApp Tray)", RegistryValueKind.String)
+                appKey.SetValue("Path", exe, RegistryValueKind.String)
+                appKey.SetValue("VPath", exe, RegistryValueKind.String)
+                appKey.SetValue("RequiredCommandLine", "", RegistryValueKind.String)
+                appKey.SetValue("CommandLineSetting", 0, RegistryValueKind.DWord)
+                appKey.SetValue("IconPath", exe, RegistryValueKind.String)
+                appKey.SetValue("IconIndex", 0, RegistryValueKind.DWord)
+                appKey.SetValue("ShowInTSWA", 0, RegistryValueKind.DWord)
+            End Using
+        Else
+            Registry.LocalMachine.DeleteSubKeyTree(path, False)
+        End If
+    End Sub
+
+    ''' <summary>Finds an installed wrapper DLL and whether TermService uses it.</summary>
+    Private Sub LoadWrapperState()
+        Dim current = ""
+        Using p = Registry.LocalMachine.OpenSubKey(TermServiceParametersKey, False)
+            If p IsNot Nothing Then current = Convert.ToString(p.GetValue("ServiceDll", "", RegistryValueOptions.DoNotExpandEnvironmentNames))
+        End Using
+
+        Dim folder = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RDP Wrapper")
+        WrapperDll = Nothing
+        For Each dllName In {"termwrap.dll", "rdpwrap.dll"}
+            If IO.File.Exists(IO.Path.Combine(folder, dllName)) Then
+                WrapperDll = IO.Path.Combine(folder, dllName)
+                Exit For
+            End If
+        Next
+
+        Dim usingWrapper = current <> "" AndAlso Not current.ToLowerInvariant().EndsWith("\termsrv.dll")
+        WrapperWasOn = usingWrapper
+        WrapperToggle.Checked = usingWrapper
+        WrapperToggle.Enabled = usingWrapper OrElse WrapperDll IsNot Nothing
+
+        If usingWrapper Then
+            WrapperStatusLabel.Text = "Active: the Remote Desktop service runs through " & current & "."
+        ElseIf WrapperDll IsNot Nothing Then
+            WrapperStatusLabel.Text = "Installed but not active: " & WrapperDll & ". One active session on this computer."
+        Else
+            WrapperStatusLabel.Text = "Not installed. One active session on this computer: signing in at the console disconnects the remote apps, and the other way round."
+        End If
+    End Sub
+
+    ''' <summary>Switches TermService between the wrapper and termsrv.dll and restarts it.</summary>
+    Private Sub SaveWrapper(enabled As Boolean)
+        If enabled AndAlso WrapperDll Is Nothing Then Return
+        Dim answer = MessageBox.Show("The Remote Desktop service will restart now. All remote sessions and apps on this computer are disconnected." & vbCrLf & vbCrLf & "Continue?",
+                                     "Host Options", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning)
+        If answer <> DialogResult.OK Then Return
+
+        Using p = Registry.LocalMachine.CreateSubKey(TermServiceParametersKey)
+            p.SetValue("ServiceDll", If(enabled, WrapperDll, DefaultServiceDll), RegistryValueKind.ExpandString)
+        End Using
+
+        Using service As New ServiceProcess.ServiceController("TermService")
+            If service.Status <> ServiceProcess.ServiceControllerStatus.Stopped Then
+                service.Stop() ' also stops the dependent services
+                service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30))
+            End If
+            service.Start()
+            service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(30))
+        End Using
+        Try
+            Using umrdp As New ServiceProcess.ServiceController("UmRdpService")
+                If umrdp.Status = ServiceProcess.ServiceControllerStatus.Stopped Then umrdp.Start()
+            End Using
+        Catch
         End Try
     End Sub
 

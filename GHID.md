@@ -1,0 +1,115 @@
+# Ghid de instalare - RemoteApp Tool si RemoteApp Tray
+
+Arhiva de release contine doua programe:
+
+| Program | Unde ruleaza | La ce foloseste |
+|---|---|---|
+| `RemoteApp Tool.exe` | in VM (guest) | publica aplicatiile ca RemoteApp, genereaza fisierele .rdp, setarile VM-ului (Host Options) |
+| `RemoteApp Tray.exe` | pe host | lanseaza aplicatiile din tray, sesiuni (Deconectare / Log off), parola salvata, setarile Remote Desktop ale host-ului |
+
+---
+
+## 0. Inainte de dezarhivare (VM si host)
+
+1. Click dreapta pe zip > **Properties** > bifeaza **Unblock** > **OK**.
+2. Dezarhiveaza intr-un folder in care doar administratorul poate scrie, de exemplu `C:\Program Files\RemoteApp Tool`.
+
+Daca ai sarit pasul 1, Windows arata "Windows protected your PC" la pornire: **More info** > **Run anyway**.
+
+---
+
+## 1. In VM (guest)
+
+### 1.1 Cerinte
+
+- Windows 10/11 **Pro**, Enterprise sau LTSC. Pe Home, RemoteApp nu functioneaza.
+- Un cont de utilizator **cu parola**. Remote Desktop nu accepta conturi fara parola.
+- Remote Desktop pornit: **Settings > System > Remote Desktop > On**.
+- IP-ul VM-ului, de exemplu din `ipconfig` (in VMware, reteaua VMnet8 / NAT).
+
+### 1.2 RDP Wrapper (sesiuni multiple)
+
+Fara wrapper exista o singura sesiune activa in VM:
+- toate aplicatiile RemoteApp ruleaza in aceeasi sesiune si merg impreuna fara probleme;
+- daca te loghezi in consola VMware, aplicatiile remote se deconecteaza, si invers.
+
+Cu wrapper, consola si aplicatiile remote au fiecare sesiunea lor si pot fi folosite in acelasi timp.
+
+**Instalare wrapper (o singura data pe VM):**
+
+1. In RemoteApp Tool > **Tools > Host Options...** > sectiunea **Multiple sessions (RDP Wrapper)** > **Open rdprrap releases**.
+2. Descarca ultimul release rdprrap (acelasi wrapper pe care il instaleaza winpodx) si dezarhiveaza-l.
+3. Deschide **Command Prompt ca administrator** in folderul dezarhivat si ruleaza:
+   ```
+   rdprrap-installer.exe install
+   ```
+4. Inapoi in **Host Options**:
+   - **Use RDP Wrapper**: On
+   - **One session per user**: Off
+   - **Save**. Serviciul Remote Desktop reporneste si sesiunile remote deschise se deconecteaza.
+
+Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il pornesti sau il opresti.
+
+### 1.3 Host Options (RemoteApp Tool > Tools > Host Options...)
+
+| Setare | Valoare recomandata | De ce |
+|---|---|---|
+| Allow log off from RemoteApp Tray | On | butonul **Log off** din tray-ul de pe host functioneaza doar cu ea |
+| Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
+| Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
+| End disconnected sessions after | 1 day (sau dupa preferinta) | sesiunile uitate se inchid singure |
+| Device redirection | Not configured | lasa fisierul .rdp sa decida (clipboard, drive-uri etc.) |
+
+**Save**, apoi deconecteaza si reconecteaza aplicatiile ca setarile sa se aplice.
+
+### 1.4 Publicarea aplicatiilor
+
+1. Butonul **+** (sau **New RemoteApp (advanced)...**) > alegi `.exe`-ul aplicatiei.
+2. Selectezi aplicatia in lista > butonul **Create Client Connection...**:
+   - **Server address**: IP-ul VM-ului;
+   - **RDP file** (nu MSI installer);
+   - **RDP options...**: Clipboard On, Drives `*` daca vrei drive-urile host-ului in VM, **Always ask for credentials** Off > **Save**;
+   - **Create...** > salvezi fisierul `.rdp`.
+3. Repeti pentru fiecare aplicatie.
+4. Copiezi fisierele `.rdp` pe host (folder partajat, stick, drag and drop in VMware).
+
+---
+
+## 2. Pe host
+
+### 2.1 Pornire
+
+1. Ruleaza `RemoteApp Tray.exe`. Apare o iconita in tray (zona de langa ceas).
+2. Click pe iconita > **Settings...**:
+   - **Start with Windows**: On;
+   - **Use the connection settings from the .rdp file**: On. Accepti promptul de administrator. Fara asta, Windows (din aprilie 2026) debifeaza clipboard-ul, drive-urile si restul la fiecare pornire de aplicatie.
+3. Click pe iconita > **Open apps folder** > copiezi aici fisierele `.rdp` din VM.
+
+### 2.2 Parola salvata
+
+1. Click pe iconita > **Sessions** > IP-ul VM-ului > **Save credentials...**
+2. Introduci utilizatorul si parola din VM > **Save**.
+
+De acum aplicatiile pornesc fara sa ceara parola.
+
+### 2.3 Folosire zilnica
+
+| Vrei sa... | Faci asa |
+|---|---|
+| pornesti o aplicatie | click pe iconita din tray > numele aplicatiei |
+| inchizi conexiunea, dar aplicatiile sa ramana deschise in VM | Sessions > VM > **Disconnect**; la urmatoarea pornire a oricarei aplicatii le regasesti |
+| inchizi tot (inclusiv sesiunea ramasa dupa ce ai dat X) | Sessions > VM > **Log off** |
+| schimbi parola salvata | Sessions > VM > **Change saved credentials...** |
+
+---
+
+## 3. Probleme frecvente
+
+| Problema | Rezolvare |
+|---|---|
+| Tot cere parola | In VM, Create Client Connection > RDP options... > **Always ask for credentials** Off, apoi genereaza din nou `.rdp`-ul. Verifica in tray ca parola e salvata pentru acelasi IP care e in `.rdp`. |
+| Clipboard-ul sau drive-urile nu merg | Tray > Settings > **Use the connection settings from the .rdp file** On. In VM, Host Options > Device redirection: Not configured sau Allowed. |
+| O fereastra a aplicatiei (de exemplu un prompt) nu apare pe host | In VM, Host Options > **Show administrator prompts in remote apps** On. Daca aplicatia ramane blocata: Tray > **Log off**, apoi porneste aplicatia din nou. |
+| Bara de limba ramane pe ecran dupa ce inchizi aplicatia | In VM, Host Options > **Hide the language bar** On; apoi Tray > **Log off** o data. |
+| Aplicatiile remote se deconecteaza cand intri in consola VMware | E comportamentul fara wrapper; vezi 1.2. |
+| **Log off** din tray nu face nimic sau da eroare | In VM, Host Options > **Allow log off from RemoteApp Tray** On > Save. |
