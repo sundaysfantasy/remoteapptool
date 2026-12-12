@@ -81,6 +81,7 @@ Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il po
 1. Ruleaza `RemoteApp Tray.exe`. Apare o iconita in tray (zona de langa ceas).
 2. Click pe iconita > **Settings...**:
    - **Start with Windows**: On;
+   - **Show icon on the taskbar**: On (iconita sta langa ceas, nu sub sageata);
    - **Use the connection settings from the .rdp file**: On. Accepti promptul de administrator. Fara asta, Windows (din aprilie 2026) debifeaza clipboard-ul, drive-urile si restul la fiecare pornire de aplicatie.
 3. Click pe iconita > **Open apps folder** > copiezi aici fisierele `.rdp` din VM.
 

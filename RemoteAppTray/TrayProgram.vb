@@ -50,6 +50,15 @@ Public Class TrayProgram
                                      End If
                                  End Sub
         BuildMenu()
+
+        ' Windows creates the tray icon entry a moment after the icon is shown
+        Dim promoteTimer As New Windows.Forms.Timer With {.Interval = 3000}
+        AddHandler promoteTimer.Tick, Sub(s, e)
+                                          promoteTimer.Stop()
+                                          promoteTimer.Dispose()
+                                          If ShowOnTaskbar Then PromoteTrayIcon(True)
+                                      End Sub
+        promoteTimer.Start()
     End Sub
 
     Private Shared Function LoadTrayIcon() As Icon

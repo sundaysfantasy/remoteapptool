@@ -3,6 +3,7 @@ Public Class SettingsWindow
     Inherits Form
 
     Private ReadOnly StartToggle As CheckBox
+    Private ReadOnly TaskbarToggle As CheckBox
     Private ReadOnly ClassicToggle As CheckBox
     Private ReadOnly FolderBox As TextBox
     Private ReadOnly Flow As FlowLayoutPanel
@@ -32,6 +33,9 @@ Public Class SettingsWindow
         StartToggle = MakeToggle()
         Flow.Controls.Add(MakeSettingCard("Start with Windows", "Starts RemoteApp Tray when you sign in to this computer.", StartToggle))
 
+        TaskbarToggle = MakeToggle()
+        Flow.Controls.Add(MakeSettingCard("Show icon on the taskbar", "Keeps the icon next to the clock instead of in the hidden icons menu (the arrow).", TaskbarToggle))
+
         FolderBox = New TextBox With {.BorderStyle = BorderStyle.FixedSingle, .ReadOnly = True, .BackColor = Color.White}
         Dim folderCard = MakeSettingCard("Apps folder", "The .rdp files in this folder are listed in the menu. Click the box to choose another folder.", FolderBox)
         Flow.Controls.Add(folderCard)
@@ -58,12 +62,16 @@ Public Class SettingsWindow
         AddHandler StartToggle.CheckedChanged, Sub(s, e)
                                                    If Not Loading Then StartWithWindows = StartToggle.Checked
                                                End Sub
+        AddHandler TaskbarToggle.CheckedChanged, Sub(s, e)
+                                                     If Not Loading Then ShowOnTaskbar = TaskbarToggle.Checked
+                                                 End Sub
         AddHandler ClassicToggle.CheckedChanged, Sub(s, e) ApplyClassic()
     End Sub
 
     Private Sub LoadValues()
         Loading = True
         StartToggle.Checked = StartWithWindows
+        TaskbarToggle.Checked = ShowOnTaskbar
         ClassicToggle.Checked = ClassicConnectionDialog
         FolderBox.Text = AppsFolder
         Loading = False

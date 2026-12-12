@@ -48,6 +48,45 @@ Module HostSettings
         End Set
     End Property
 
+    ''' <summary>Keep the tray icon on the taskbar instead of the overflow menu (on by default).</summary>
+    Public Property ShowOnTaskbar As Boolean
+        Get
+            Using key = Registry.CurrentUser.OpenSubKey(AppKeyPath, False)
+                Return key Is Nothing OrElse Convert.ToInt32(key.GetValue("ShowOnTaskbar", 1)) = 1
+            End Using
+        End Get
+        Set(value As Boolean)
+            Using key = Registry.CurrentUser.CreateSubKey(AppKeyPath)
+                key.SetValue("ShowOnTaskbar", If(value, 1, 0), RegistryValueKind.DWord)
+            End Using
+            PromoteTrayIcon(value)
+        End Set
+    End Property
+
+    ''' <summary>
+    ''' Windows 11 keeps one entry per tray icon under HKCU\Control Panel\NotifyIconSettings;
+    ''' IsPromoted = 1 shows the icon on the taskbar, 0 moves it to the overflow menu.
+    ''' The entry is created by Windows the first time the icon is shown.
+    ''' </summary>
+    Public Sub PromoteTrayIcon(promote As Boolean)
+        Try
+            Dim exeName = "\" & IO.Path.GetFileName(Application.ExecutablePath).ToLowerInvariant()
+            Using root = Registry.CurrentUser.OpenSubKey("Control Panel\NotifyIconSettings", False)
+                If root Is Nothing Then Return
+                For Each id In root.GetSubKeyNames()
+                    Using entry = root.OpenSubKey(id, True)
+                        If entry Is Nothing Then Continue For
+                        Dim exe = Convert.ToString(entry.GetValue("ExecutablePath", "")).ToLowerInvariant()
+                        If exe.EndsWith(exeName) Then
+                            entry.SetValue("IsPromoted", If(promote, 1, 0), RegistryValueKind.DWord)
+                        End If
+                    End Using
+                Next
+            End Using
+        Catch
+        End Try
+    End Sub
+
     ''' <summary>True when the pre-April 2026 connection dialog is in use.</summary>
     Public ReadOnly Property ClassicConnectionDialog As Boolean
         Get

@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.3.2.0:
+New in 6.3.3.0:
+- RemoteApp Tray: "Show icon on the taskbar" (on by default) keeps the icon next to the clock instead of the hidden icons menu.
+
+6.3.2.0:
 - RemoteApp Tray: File Explorer (as a RemoteApp) and Full desktop for each VM, using the settings of an existing .rdp file for that VM.
 - Host Options: "RemoteApp Tray entries" publishes the hidden Log off and File Explorer entries.
 
