@@ -52,8 +52,8 @@ Public Class RemoteAppMainWindow
         Apps = SystemApps.GetAll
 
         For Each App As RemoteApp In Apps
-            ' The log off entry used by RemoteApp Tray is managed from Host Options
-            If App.Name = RemoteAppHostOptions.LogoffAppName Then Continue For
+            ' The entries used by RemoteApp Tray are managed from Host Options
+            If App.Name = RemoteAppHostOptions.LogoffAppName OrElse App.Name = RemoteAppHostOptions.ExplorerAppName Then Continue For
 
             ' Check if the image is already present in SmallIcons before adding it
             If Not Me.SmallIcons.Images.ContainsKey(App.Name) Then

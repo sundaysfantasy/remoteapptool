@@ -20,6 +20,8 @@ Public Class RemoteAppHostOptions
 
     ' RemoteApp entry used by "Log off" in RemoteApp Tray (runs logoff.exe in the session)
     Public Const LogoffAppName As String = "RemoteAppToolLogoff"
+    ' RemoteApp entry used by "File Explorer" in RemoteApp Tray
+    Public Const ExplorerAppName As String = "RemoteAppToolExplorer"
 
     ' Redirection policies: registry value (1 = blocked, 0 = allowed, missing = not configured), title, description
     Private ReadOnly RedirectionPolicies As String(,) = {
@@ -132,7 +134,7 @@ Public Class RemoteAppHostOptions
         CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session.", SingleSessionToggle))
 
         LogoffFromTrayToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("Allow log off from RemoteApp Tray", "Publishes a hidden entry that runs logoff.exe, used by Log off in RemoteApp Tray on the host.", LogoffFromTrayToggle))
+        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes hidden entries for Log off (logoff.exe) and File Explorer (explorer.exe), used by RemoteApp Tray on the host.", LogoffFromTrayToggle))
 
         ' Multiple sessions
         CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
@@ -317,11 +319,15 @@ Public Class RemoteAppHostOptions
     End Sub
 
     Private Sub SaveLogoffEntry(enabled As Boolean)
-        Dim path = AllowListKey & "\Applications\" & LogoffAppName
+        SaveHiddenEntry(LogoffAppName, "Log off (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "logoff.exe"), enabled)
+        SaveHiddenEntry(ExplorerAppName, "File Explorer (RemoteApp Tray)", IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), enabled)
+    End Sub
+
+    Private Sub SaveHiddenEntry(appName As String, fullName As String, exe As String, enabled As Boolean)
+        Dim path = AllowListKey & "\Applications\" & appName
         If enabled Then
             Using appKey = Registry.LocalMachine.CreateSubKey(path)
-                Dim exe = IO.Path.Combine(Environment.SystemDirectory, "logoff.exe")
-                appKey.SetValue("Name", "Log off (RemoteApp Tray)", RegistryValueKind.String)
+                appKey.SetValue("Name", fullName, RegistryValueKind.String)
                 appKey.SetValue("Path", exe, RegistryValueKind.String)
                 appKey.SetValue("VPath", exe, RegistryValueKind.String)
                 appKey.SetValue("RequiredCommandLine", "", RegistryValueKind.String)

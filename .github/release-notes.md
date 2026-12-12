@@ -1,6 +1,10 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.3.1.0:
+New in 6.3.2.0:
+- RemoteApp Tray: File Explorer (as a RemoteApp) and Full desktop for each VM, using the settings of an existing .rdp file for that VM.
+- Host Options: "RemoteApp Tray entries" publishes the hidden Log off and File Explorer entries.
+
+6.3.1.0:
 - Settings windows scale with the screen DPI; titles and switches are no longer cut off.
 - Host Options: the device redirection policy is shown only when one is set on the VM, with a switch to remove it, so clipboard, drives and other devices are set in one place: the RDP options of each .rdp file.
 

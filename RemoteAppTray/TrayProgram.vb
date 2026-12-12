@@ -83,6 +83,15 @@ Public Class TrayProgram
             Next
         End If
 
+        ' File Explorer and full desktop for each VM
+        For Each host In hosts
+            Dim h = host
+            Dim template = apps.FirstOrDefault(Function(a) a.Host = h)
+            Dim suffix = If(hosts.Count > 1, "   (" & h & ")", "")
+            Menu.Items.Add(New ToolStripMenuItem("File Explorer" & suffix, Nothing, Sub(s, e) RunSafe(Sub() LaunchExplorer(h, template))))
+            Menu.Items.Add(New ToolStripMenuItem("Full desktop" & suffix, Nothing, Sub(s, e) RunSafe(Sub() LaunchDesktop(h, template))))
+        Next
+
         ' Sessions per host
         If hosts.Count > 0 Then
             Menu.Items.Add(New ToolStripSeparator())

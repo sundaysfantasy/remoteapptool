@@ -18,6 +18,7 @@ Module RdpConnections
 
     ' Name of the RemoteApp that RemoteApp Tool publishes on the VM for "Log off" (Host Options)
     Public Const LogoffAppName As String = "RemoteAppToolLogoff"
+    Public Const ExplorerAppName As String = "RemoteAppToolExplorer"
 
     Public ReadOnly Property MstscPath As String
         Get
@@ -127,14 +128,59 @@ Module RdpConnections
         Next
     End Sub
 
+    Private Function TempRdpPath(prefix As String, host As String) As String
+        Dim folder = Path.Combine(Path.GetTempPath(), "RemoteApp Tray")
+        Directory.CreateDirectory(folder)
+        Return Path.Combine(folder, prefix & " " & Regex.Replace(host, "[^\w\.-]", "_") & ".rdp")
+    End Function
+
+    ''' <summary>
+    ''' Settings of an existing .rdp file for the host without the RemoteApp lines,
+    ''' so the extra connections keep its redirections and display options.
+    ''' </summary>
+    Private Function BaseLines(host As String, template As RdpApp) As List(Of String)
+        Dim lines As New List(Of String)
+        If template IsNot Nothing Then
+            For Each line In ReadRdpLines(template.FilePath)
+                Dim l = line.Trim().ToLowerInvariant()
+                If l = "" OrElse l.StartsWith("remoteapplication") OrElse l.StartsWith("signature:") OrElse l.StartsWith("signscope:") _
+                   OrElse l.StartsWith("prompt for credentials:") OrElse l.StartsWith("screen mode id:") Then Continue For
+                lines.Add(line.Trim())
+            Next
+        End If
+        If Not lines.Any(Function(x) x.ToLowerInvariant().StartsWith("full address:")) Then lines.Insert(0, "full address:s:" & host)
+        lines.Add("prompt for credentials:i:0")
+        Return lines
+    End Function
+
+    ''' <summary>File Explorer of the VM as a RemoteApp (needs "RemoteApp Tray entries" in Host Options).</summary>
+    Public Sub LaunchExplorer(host As String, template As RdpApp)
+        Dim lines = BaseLines(host, template)
+        lines.Add("remoteapplicationmode:i:1")
+        lines.Add("remoteapplicationprogram:s:||" & ExplorerAppName)
+        lines.Add("remoteapplicationname:s:File Explorer")
+        If Not lines.Any(Function(x) x.ToLowerInvariant().StartsWith("disableremoteappcapscheck:")) Then lines.Add("disableremoteappcapscheck:i:1")
+        StartRdp(TempRdpPath("File Explorer", host), lines)
+    End Sub
+
+    ''' <summary>Full desktop of the VM, full screen.</summary>
+    Public Sub LaunchDesktop(host As String, template As RdpApp)
+        Dim lines = BaseLines(host, template)
+        lines.Add("screen mode id:i:2")
+        StartRdp(TempRdpPath("Desktop", host), lines)
+    End Sub
+
+    Private Sub StartRdp(file As String, lines As List(Of String))
+        IO.File.WriteAllLines(file, lines.ToArray(), Text.Encoding.Unicode)
+        Process.Start(New ProcessStartInfo(MstscPath, """" & file & """") With {.UseShellExecute = False})
+    End Sub
+
     ''' <summary>
     ''' Ends the user's session on the host by starting the published logoff.exe in it.
     ''' Needs "Allow log off from RemoteApp Tray" in Host Options on the VM.
     ''' </summary>
     Public Sub Logoff(host As String, userName As String)
-        Dim folder = Path.Combine(Path.GetTempPath(), "RemoteApp Tray")
-        Directory.CreateDirectory(folder)
-        Dim file = Path.Combine(folder, "Log off " & Regex.Replace(host, "[^\w\.-]", "_") & ".rdp")
+        Dim file = TempRdpPath("Log off", host)
         Dim lines As New List(Of String) From {
             "full address:s:" & host,
             "remoteapplicationmode:i:1",
