@@ -15,6 +15,22 @@ Module ModernUi
     Public ReadOnly TextSecondary As Color = Color.FromArgb(96, 96, 96)
     Public ReadOnly ModifiedMark As Color = Color.FromArgb(0, 103, 192)
 
+    Private _scale As Single = 0
+
+    ''' <summary>Pixels scaled to the screen DPI (fonts are in points and grow with the DPI, so sizes must too).</summary>
+    Public Function Px(value As Integer) As Integer
+        If _scale = 0 Then
+            Try
+                Using g = Graphics.FromHwnd(IntPtr.Zero)
+                    _scale = Math.Max(1.0F, g.DpiX / 96.0F)
+                End Using
+            Catch
+                _scale = 1
+            End Try
+        End If
+        Return CInt(Math.Round(value * _scale))
+    End Function
+
     Public Function UiFont(size As Single, Optional style As FontStyle = FontStyle.Regular) As Font
         Dim family = "Segoe UI"
         Using test As New Font(family, size)
@@ -38,10 +54,10 @@ Module ModernUi
 
         Public Sub New()
             BackColor = CardBack
-            Padding = New Padding(16, 10, 16, 10)
-            Margin = New Padding(0, 0, 0, 4)
+            Padding = New Padding(Px(16), Px(10), Px(16), Px(10))
+            Margin = New Padding(Px(0), Px(0), Px(0), Px(4))
             DoubleBuffered = True
-            Height = 60
+            Height = Px(60)
         End Sub
 
         ''' <summary>Shows an accent bar on the left when the setting differs from its default.</summary>
@@ -64,17 +80,20 @@ Module ModernUi
             Try
                 Dim right = Width - Padding.Right
                 Dim textRight = right
-                If Editor IsNot Nothing Then textRight = right - Editor.Width - 24
-                Dim textWidth = Math.Max(120, textRight - Padding.Left)
+                If Editor IsNot Nothing Then textRight = right - Editor.Width - Px(24)
+                Dim textWidth = Math.Max(Px(120), textRight - Padding.Left)
 
-                TitleLabel.SetBounds(Padding.Left, 10, textWidth, 22)
+                Dim titleHeight = TextRenderer.MeasureText("Ag", TitleLabel.Font).Height + Px(2)
+                Dim top = Px(10)
+                TitleLabel.SetBounds(Padding.Left, top, textWidth, titleHeight)
                 Dim descHeight = 0
                 If DescLabel.Text <> "" Then
-                    descHeight = TextRenderer.MeasureText(DescLabel.Text, DescLabel.Font, New Size(textWidth, 1000), TextFormatFlags.WordBreak).Height
+                    descHeight = TextRenderer.MeasureText(DescLabel.Text, DescLabel.Font, New Size(textWidth, 10000), TextFormatFlags.WordBreak).Height + Px(2)
                 End If
-                DescLabel.SetBounds(Padding.Left, 32, textWidth, descHeight)
+                DescLabel.SetBounds(Padding.Left, top + titleHeight, textWidth, descHeight)
 
-                Dim wanted = Math.Max(60, 32 + descHeight + 12)
+                Dim editorHeight = If(Editor Is Nothing, 0, Editor.Height + Px(20))
+                Dim wanted = Math.Max(Math.Max(Px(60), editorHeight), top + titleHeight + descHeight + Px(12))
                 If Height <> wanted Then Height = wanted
                 If Editor IsNot Nothing Then
                     Editor.Location = New Point(right - Editor.Width, (Height - Editor.Height) \ 2)
@@ -114,7 +133,13 @@ Module ModernUi
         card.TitleLabel = New Label With {.Text = title, .Font = UiFont(10), .ForeColor = TextPrimary, .AutoSize = False, .AutoEllipsis = True, .BackColor = CardBack}
         card.DescLabel = New Label With {.Text = descText, .Font = UiFont(8.5), .ForeColor = TextSecondary, .AutoSize = False, .BackColor = CardBack}
         editor.Font = UiFont(9)
-        If TypeOf editor IsNot CheckBox Then editor.Width = 220
+        If TypeOf editor Is CheckBox Then
+            ' Size the switch from its font so "On"/"Off" is never cut off
+            Dim textSize = TextRenderer.MeasureText("Off", editor.Font)
+            editor.Size = New Size(Math.Max(Px(70), textSize.Width + Px(30)), textSize.Height + Px(12))
+        Else
+            editor.Width = Px(220)
+        End If
         card.Editor = editor
         card.Controls.Add(card.TitleLabel)
         card.Controls.Add(card.DescLabel)
@@ -133,9 +158,9 @@ Module ModernUi
             .Font = UiFont(10, FontStyle.Bold),
             .ForeColor = TextPrimary,
             .AutoSize = False,
-            .Height = 34,
+            .Height = TextRenderer.MeasureText("Ag", UiFont(10, FontStyle.Bold)).Height + Px(14),
             .TextAlign = ContentAlignment.BottomLeft,
-            .Margin = New Padding(0, 6, 0, 4)
+            .Margin = New Padding(Px(0), Px(6), Px(0), Px(4))
         }
     End Function
 
@@ -144,8 +169,8 @@ Module ModernUi
         Dim cb As New CheckBox With {
             .Appearance = Appearance.Button,
             .FlatStyle = FlatStyle.Flat,
-            .Width = 70,
-            .Height = 28,
+            .Width = Px(70),
+            .Height = Px(28),
             .TextAlign = ContentAlignment.MiddleCenter,
             .Cursor = Cursors.Hand
         }
@@ -175,10 +200,10 @@ Module ModernUi
             .Text = text,
             .FlatStyle = FlatStyle.Flat,
             .Font = UiFont(9),
-            .Height = 32,
-            .Width = Math.Max(96, TextRenderer.MeasureText(text, UiFont(9)).Width + 28),
+            .Height = TextRenderer.MeasureText("Ag", UiFont(9)).Height + Px(16),
+            .Width = Math.Max(Px(96), TextRenderer.MeasureText(text, UiFont(9)).Width + Px(28)),
             .Cursor = Cursors.Hand,
-            .Margin = New Padding(8, 0, 0, 0)
+            .Margin = New Padding(Px(8), Px(0), Px(0), Px(0))
         }
         If primary Then
             b.BackColor = Accent
@@ -194,9 +219,13 @@ Module ModernUi
 
     ''' <summary>Header strip with a title and a subtitle.</summary>
     Public Function MakeHeader(title As String, subtitle As String) As Panel
-        Dim header As New Panel With {.Dock = DockStyle.Top, .Height = 68, .BackColor = WindowBack, .Padding = New Padding(24, 14, 24, 0)}
-        Dim sub1 As New Label With {.Text = subtitle, .Font = UiFont(9), .ForeColor = TextSecondary, .Dock = DockStyle.Top, .Height = 20}
-        Dim t As New Label With {.Text = title, .Font = UiFont(15, FontStyle.Bold), .ForeColor = TextPrimary, .Dock = DockStyle.Top, .Height = 32}
+        Dim titleFont = UiFont(15, FontStyle.Bold)
+        Dim subFont = UiFont(9)
+        Dim titleHeight = TextRenderer.MeasureText("Ag", titleFont).Height + Px(4)
+        Dim subHeight = TextRenderer.MeasureText("Ag", subFont).Height + Px(4)
+        Dim header As New Panel With {.Dock = DockStyle.Top, .Height = Px(14) + titleHeight + subHeight + Px(8), .BackColor = WindowBack, .Padding = New Padding(Px(24), Px(14), Px(24), Px(0))}
+        Dim sub1 As New Label With {.Text = subtitle, .Font = subFont, .ForeColor = TextSecondary, .Dock = DockStyle.Top, .Height = subHeight}
+        Dim t As New Label With {.Text = title, .Font = titleFont, .ForeColor = TextPrimary, .Dock = DockStyle.Top, .Height = titleHeight}
         header.Controls.Add(sub1)
         header.Controls.Add(t)
         Return header

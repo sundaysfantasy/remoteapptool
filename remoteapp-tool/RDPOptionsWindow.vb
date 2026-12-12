@@ -36,7 +36,6 @@ Public Class RDPOptionsWindow
         End Property
     End Class
 
-    Private Const HostPolicyNote As String = "Can be blocked by the host policy (Host Options in the VM)."
 
     ' Recommended options used by "Recommended" and by the Reset button of the client connection window.
     ' Format: key, rdp name, type, value
@@ -168,21 +167,21 @@ Public Class RDPOptionsWindow
         Font = UiFont(9)
         BackColor = WindowBack
         StartPosition = FormStartPosition.CenterParent
-        ClientSize = New Size(900, 620)
-        MinimumSize = New Size(760, 480)
+        ClientSize = New Size(Px(900), Px(620))
+        MinimumSize = New Size(Px(760), Px(480))
         MinimizeBox = False
         ShowInTaskbar = False
         KeyPreview = True
 
         ' Footer
-        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .BackColor = WindowBack, .Padding = New Padding(24, 14, 24, 14)}
-        Dim leftButtons As New FlowLayoutPanel With {.Dock = DockStyle.Left, .Width = 360, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False}
-        Dim rightButtons As New FlowLayoutPanel With {.Dock = DockStyle.Right, .Width = 260, .FlowDirection = FlowDirection.RightToLeft, .WrapContents = False}
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = Px(64), .BackColor = WindowBack, .Padding = New Padding(Px(24), Px(14), Px(24), Px(14))}
+        Dim leftButtons As New FlowLayoutPanel With {.Dock = DockStyle.Left, .Width = Px(360), .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False}
+        Dim rightButtons As New FlowLayoutPanel With {.Dock = DockStyle.Right, .Width = Px(260), .FlowDirection = FlowDirection.RightToLeft, .WrapContents = False}
         Dim saveButton = MakeButton("Save", True)
         Dim cancelButton = MakeButton("Cancel")
         Dim recommendedButton = MakeButton("Recommended")
         Dim resetButton = MakeButton("Reset all")
-        recommendedButton.Margin = New Padding(0)
+        recommendedButton.Margin = New Padding(Px(0))
         rightButtons.Controls.Add(saveButton)
         rightButtons.Controls.Add(cancelButton)
         leftButtons.Controls.Add(recommendedButton)
@@ -204,7 +203,7 @@ Public Class RDPOptionsWindow
         AddHandler resetButton.Click, Sub(s, e) SetAllDefaults()
 
         ' Navigation
-        Dim nav As New Panel With {.Dock = DockStyle.Left, .Width = 210, .BackColor = WindowBack, .Padding = New Padding(16, 4, 8, 8)}
+        Dim nav As New Panel With {.Dock = DockStyle.Left, .Width = Px(210), .BackColor = WindowBack, .Padding = New Padding(Px(16), Px(4), Px(8), Px(8))}
         SearchBox = New TextBox With {.Dock = DockStyle.Top, .Font = UiFont(10)}
         SetCue(SearchBox, "Search settings")
         NavList = New ListBox With {
@@ -212,7 +211,7 @@ Public Class RDPOptionsWindow
             .BorderStyle = BorderStyle.None,
             .BackColor = WindowBack,
             .DrawMode = DrawMode.OwnerDrawFixed,
-            .ItemHeight = 34,
+            .ItemHeight = Px(34),
             .IntegralHeight = False
         }
         NavList.Items.Add("All settings")
@@ -223,22 +222,22 @@ Public Class RDPOptionsWindow
         AddHandler NavList.DrawItem, AddressOf DrawNavItem
         AddHandler NavList.SelectedIndexChanged, Sub(s, e) ShowCards()
         AddHandler SearchBox.TextChanged, Sub(s, e) ShowCards()
-        Dim spacer As New Panel With {.Dock = DockStyle.Top, .Height = 10}
+        Dim spacer As New Panel With {.Dock = DockStyle.Top, .Height = Px(10)}
         nav.Controls.Add(NavList)
         nav.Controls.Add(spacer)
         nav.Controls.Add(SearchBox)
 
         ' Cards
-        ScrollHost = New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = WindowBack, .Padding = New Padding(8, 4, 24, 16)}
+        ScrollHost = New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = WindowBack, .Padding = New Padding(Px(8), Px(4), Px(24), Px(16))}
         CardFlow = New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.TopDown,
             .WrapContents = False,
             .AutoSize = True,
             .AutoSizeMode = AutoSizeMode.GrowAndShrink,
             .BackColor = WindowBack,
-            .Location = New Point(8, 4)
+            .Location = New Point(Px(8), Px(4))
         }
-        EmptyLabel = New Label With {.Text = "No settings match.", .ForeColor = TextSecondary, .AutoSize = True, .Font = UiFont(10), .Margin = New Padding(0, 16, 0, 0)}
+        EmptyLabel = New Label With {.Text = "No settings match.", .ForeColor = TextSecondary, .AutoSize = True, .Font = UiFont(10), .Margin = New Padding(Px(0), Px(16), Px(0), Px(0))}
         ScrollHost.Controls.Add(CardFlow)
         AddHandler ScrollHost.Resize, Sub(s, e) ResizeCards()
 
@@ -251,7 +250,7 @@ Public Class RDPOptionsWindow
         For Each o In Options
             Dim editor = CreateEditor(o)
             Editors(o.RdpName) = editor
-            Cards(o.RdpName) = MakeSettingCard(o.Title, o.Description, editor, If(o.HostPolicy, HostPolicyNote, ""))
+            Cards(o.RdpName) = MakeSettingCard(o.Title, o.Description, editor)
             Values(o.RdpName) = o.DefaultValue
         Next
 
@@ -397,12 +396,12 @@ Public Class RDPOptionsWindow
         End If
         CardFlow.ResumeLayout()
         ResizeCards()
-        ScrollHost.AutoScrollPosition = New Point(0, 0)
+        ScrollHost.AutoScrollPosition = New Point(Px(0), Px(0))
     End Sub
 
     Private Sub ResizeCards()
         Dim w = ScrollHost.ClientSize.Width - ScrollHost.Padding.Horizontal
-        If w < 300 Then w = 300
+        If w < Px(300) Then w = Px(300)
         For Each c As Control In CardFlow.Controls
             If c IsNot EmptyLabel Then c.Width = w
         Next

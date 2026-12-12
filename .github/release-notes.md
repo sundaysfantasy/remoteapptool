@@ -1,6 +1,10 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.3.0.0:
+New in 6.3.1.0:
+- Settings windows scale with the screen DPI; titles and switches are no longer cut off.
+- Host Options: the device redirection policy is shown only when one is set on the VM, with a switch to remove it, so clipboard, drives and other devices are set in one place: the RDP options of each .rdp file.
+
+6.3.0.0:
 - RemoteApp Tray (runs on the client): launches the .rdp files from a folder, shows the sessions per host with Disconnect and Log off, saves credentials in Windows Credential Manager, starts with Windows, and can switch the Remote Desktop connection dialog back to the pre-April 2026 behaviour (redirections as set in the .rdp file).
 - Host Options: RDP Wrapper status and switch (TermService ServiceDll), link to rdprrap; log off entry for RemoteApp Tray; UAC prompts on the normal desktop so they are visible in remote apps; hide the language bar.
 - Recommended RDP options no longer force a credential prompt.

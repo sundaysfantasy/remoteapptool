@@ -58,7 +58,6 @@ Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il po
 | Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
 | Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
 | End disconnected sessions after | 1 day (sau dupa preferinta) | sesiunile uitate se inchid singure |
-| Device redirection | Not configured | lasa fisierul .rdp sa decida (clipboard, drive-uri etc.) |
 
 **Save**, apoi deconecteaza si reconecteaza aplicatiile ca setarile sa se aplice.
 
@@ -68,7 +67,7 @@ Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il po
 2. Selectezi aplicatia in lista > butonul **Create Client Connection...**:
    - **Server address**: IP-ul VM-ului;
    - **RDP file** (nu MSI installer);
-   - **RDP options...**: Clipboard On, Drives `*` daca vrei drive-urile host-ului in VM, **Always ask for credentials** Off > **Save**;
+   - **RDP options...**: aici alegi ce trece intre host si VM (Clipboard, Drives `*` pentru drive-urile host-ului etc.) > **Save**;
    - **Create...** > salvezi fisierul `.rdp`.
 3. Repeti pentru fiecare aplicatie.
 4. Copiezi fisierele `.rdp` pe host (folder partajat, stick, drag and drop in VMware).
@@ -107,8 +106,8 @@ De acum aplicatiile pornesc fara sa ceara parola.
 
 | Problema | Rezolvare |
 |---|---|
-| Tot cere parola | In VM, Create Client Connection > RDP options... > **Always ask for credentials** Off, apoi genereaza din nou `.rdp`-ul. Verifica in tray ca parola e salvata pentru acelasi IP care e in `.rdp`. |
-| Clipboard-ul sau drive-urile nu merg | Tray > Settings > **Use the connection settings from the .rdp file** On. In VM, Host Options > Device redirection: Not configured sau Allowed. |
+| Tot cere parola | Verifica in tray ca parola e salvata pentru acelasi IP care e in `.rdp`. Daca `.rdp`-ul e facut cu o versiune mai veche: Create Client Connection > RDP options... > **Always ask for credentials** Off, apoi genereaza din nou `.rdp`-ul. |
+| Clipboard-ul sau drive-urile nu merg | Tray > Settings > **Use the connection settings from the .rdp file** On. Daca in Host Options apare sectiunea **Device redirection policy**, porneste **Remove the redirection policy** > Save. |
 | O fereastra a aplicatiei (de exemplu un prompt) nu apare pe host | In VM, Host Options > **Show administrator prompts in remote apps** On. Daca aplicatia ramane blocata: Tray > **Log off**, apoi porneste aplicatia din nou. |
 | Bara de limba ramane pe ecran dupa ce inchizi aplicatia | In VM, Host Options > **Hide the language bar** On; apoi Tray > **Log off** o data. |
 | Aplicatiile remote se deconecteaza cand intri in consola VMware | E comportamentul fara wrapper; vezi 1.2. |

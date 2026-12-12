@@ -13,16 +13,16 @@ Public Class SettingsWindow
         Font = UiFont(9)
         BackColor = WindowBack
         StartPosition = FormStartPosition.CenterScreen
-        ClientSize = New Size(760, 520)
-        MinimumSize = New Size(620, 440)
+        ClientSize = New Size(Px(760), Px(520))
+        MinimumSize = New Size(Px(620), Px(440))
         MaximizeBox = False
         Icon = Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)
 
-        Dim host As New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .Padding = New Padding(24, 0, 24, 16), .BackColor = WindowBack}
-        Flow = New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Location = New Point(24, 0), .BackColor = WindowBack}
+        Dim host As New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .Padding = New Padding(Px(24), Px(0), Px(24), Px(16)), .BackColor = WindowBack}
+        Flow = New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Location = New Point(Px(24), Px(0)), .BackColor = WindowBack}
         host.Controls.Add(Flow)
         AddHandler host.Resize, Sub(s, e)
-                                    Dim w = Math.Max(300, host.ClientSize.Width - host.Padding.Horizontal)
+                                    Dim w = Math.Max(Px(300), host.ClientSize.Width - host.Padding.Horizontal)
                                     For Each c As Control In Flow.Controls
                                         c.Width = w
                                     Next
@@ -43,7 +43,7 @@ Public Class SettingsWindow
             "Since the April 2026 Windows update, every .rdp file opens a dialog with clipboard, drives and other redirections turned off. On: the previous dialog, redirections as set in the file. Applies to all .rdp files on this computer and needs administrator rights.",
             ClassicToggle))
 
-        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .Padding = New Padding(24, 14, 24, 14), .BackColor = WindowBack}
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = Px(64), .Padding = New Padding(Px(24), Px(14), Px(24), Px(14)), .BackColor = WindowBack}
         Dim closeButton = MakeButton("Close", True)
         closeButton.Dock = DockStyle.Right
         footer.Controls.Add(closeButton)

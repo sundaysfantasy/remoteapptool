@@ -15,9 +15,9 @@ Public Class CredentialsWindow
         FormBorderStyle = FormBorderStyle.FixedDialog
         MaximizeBox = False
         MinimizeBox = False
-        ClientSize = New Size(560, 330)
+        ClientSize = New Size(Px(560), Px(330))
 
-        Dim body As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(24, 0, 24, 0), .BackColor = WindowBack}
+        Dim body As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(Px(24), Px(0), Px(24), Px(0)), .BackColor = WindowBack}
         UserBox = New TextBox With {.BorderStyle = BorderStyle.FixedSingle, .Text = If(user, "")}
         PasswordBox = New TextBox With {.BorderStyle = BorderStyle.FixedSingle, .UseSystemPasswordChar = True}
         body.Controls.Add(MakeSettingCard("User name", "User account in the VM, for example Admin or VM\Admin.", UserBox))
@@ -28,12 +28,12 @@ Public Class CredentialsWindow
                                     Next
                                 End Sub
 
-        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .Padding = New Padding(24, 14, 24, 14), .BackColor = WindowBack}
-        Dim right As New FlowLayoutPanel With {.Dock = DockStyle.Right, .Width = 300, .FlowDirection = FlowDirection.RightToLeft, .WrapContents = False}
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = Px(64), .Padding = New Padding(Px(24), Px(14), Px(24), Px(14)), .BackColor = WindowBack}
+        Dim right As New FlowLayoutPanel With {.Dock = DockStyle.Right, .Width = Px(300), .FlowDirection = FlowDirection.RightToLeft, .WrapContents = False}
         Dim saveButton = MakeButton("Save", True)
         Dim cancelButton = MakeButton("Cancel")
         Dim removeButton = MakeButton("Remove saved")
-        removeButton.Margin = New Padding(0)
+        removeButton.Margin = New Padding(Px(0))
         removeButton.Enabled = SavedUser(host) IsNot Nothing
         right.Controls.Add(saveButton)
         right.Controls.Add(cancelButton)

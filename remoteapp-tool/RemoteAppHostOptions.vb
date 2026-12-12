@@ -64,7 +64,10 @@ Public Class RemoteAppHostOptions
     Private WrapperStatusLabel As Label
     Private WrapperDll As String
     Private WrapperWasOn As Boolean
-    Private ReadOnly PolicyCombos As New Dictionary(Of String, ComboBox)
+    Private ReadOnly SetPolicies As New List(Of String)
+    Private PolicySection As FlowLayoutPanel
+    Private PolicyLabel As Label
+    Private ClearPolicyToggle As CheckBox
     Private CardFlow As FlowLayoutPanel
     Private ScrollHost As Panel
 
@@ -77,14 +80,14 @@ Public Class RemoteAppHostOptions
         Font = UiFont(9)
         BackColor = WindowBack
         StartPosition = FormStartPosition.CenterParent
-        ClientSize = New Size(760, 640)
-        MinimumSize = New Size(640, 480)
+        ClientSize = New Size(Px(760), Px(640))
+        MinimumSize = New Size(Px(640), Px(480))
         MinimizeBox = False
         MaximizeBox = False
         ShowInTaskbar = False
 
-        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .BackColor = WindowBack, .Padding = New Padding(24, 14, 24, 14)}
-        Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Right, .Width = 260, .FlowDirection = FlowDirection.RightToLeft, .WrapContents = False}
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = Px(64), .BackColor = WindowBack, .Padding = New Padding(Px(24), Px(14), Px(24), Px(14))}
+        Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Right, .Width = Px(260), .FlowDirection = FlowDirection.RightToLeft, .WrapContents = False}
         Dim saveButton = MakeButton("Save", True)
         Dim cancelButton = MakeButton("Cancel")
         buttons.Controls.Add(saveButton)
@@ -98,14 +101,14 @@ Public Class RemoteAppHostOptions
                                      End Sub
         AddHandler cancelButton.Click, Sub(s, e) Close()
 
-        ScrollHost = New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = WindowBack, .Padding = New Padding(24, 0, 24, 16)}
+        ScrollHost = New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = WindowBack, .Padding = New Padding(Px(24), Px(0), Px(24), Px(16))}
         CardFlow = New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.TopDown,
             .WrapContents = False,
             .AutoSize = True,
             .AutoSizeMode = AutoSizeMode.GrowAndShrink,
             .BackColor = WindowBack,
-            .Location = New Point(24, 0)
+            .Location = New Point(Px(24), Px(0))
         }
         ScrollHost.Controls.Add(CardFlow)
         AddHandler ScrollHost.Resize, Sub(s, e) ResizeCards()
@@ -133,12 +136,12 @@ Public Class RemoteAppHostOptions
 
         ' Multiple sessions
         CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
-        WrapperStatusLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = 44, .Margin = New Padding(0, 0, 0, 6)}
+        WrapperStatusLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = Px(44), .Margin = New Padding(Px(0), Px(0), Px(0), Px(6))}
         CardFlow.Controls.Add(WrapperStatusLabel)
         WrapperToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Use RDP Wrapper", "Each RemoteApp connection and the console get their own session. Turn off 'One session per user' as well. Saving restarts the Remote Desktop service, which disconnects all remote sessions.", WrapperToggle))
         Dim getWrapper = MakeButton("Open rdprrap releases")
-        getWrapper.Width = 220
+        getWrapper.Width = Px(220)
         AddHandler getWrapper.Click, Sub(s, e)
                                          Try
                                              Process.Start(RdprrapUrl)
@@ -154,23 +157,14 @@ Public Class RemoteAppHostOptions
         HideLangBarToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Hide the language bar", "Keeps the language bar of this computer off the client screen. Applies to the current user (" & Environment.UserName & ") from the next session.", HideLangBarToggle))
 
-        ' Redirection policy
-        CardFlow.Controls.Add(MakeSectionHeader("Device redirection"))
-        Dim info As New Label With {
-            .Text = "Policy on this host. It overrides the settings in the .rdp files: a blocked device is not available even if the .rdp file asks for it. ""Not configured"" leaves the decision to the .rdp file.",
-            .ForeColor = TextSecondary,
-            .Font = UiFont(9),
-            .AutoSize = False,
-            .Height = 40,
-            .Margin = New Padding(0, 0, 0, 6)
-        }
-        CardFlow.Controls.Add(info)
-        For r = 0 To RedirectionPolicies.GetLength(0) - 1
-            Dim combo As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat}
-            combo.Items.AddRange({"Not configured", "Allowed", "Blocked"})
-            PolicyCombos(RedirectionPolicies(r, 0)) = combo
-            CardFlow.Controls.Add(MakeSettingCard(RedirectionPolicies(r, 1), RedirectionPolicies(r, 2), combo))
-        Next
+        ' Redirection policy: only shown when one is set, since it overrides the RDP options of the .rdp files
+        PolicySection = New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Margin = New Padding(0), .Visible = False}
+        PolicySection.Controls.Add(MakeSectionHeader("Device redirection policy"))
+        PolicyLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = Px(60)}
+        PolicySection.Controls.Add(PolicyLabel)
+        ClearPolicyToggle = MakeToggle()
+        PolicySection.Controls.Add(MakeSettingCard("Remove the redirection policy", "Clipboard, drives and the other devices are then set only by the RDP options of each .rdp file.", ClearPolicyToggle))
+        CardFlow.Controls.Add(PolicySection)
 
         Controls.Add(ScrollHost)
         Controls.Add(footer)
@@ -211,9 +205,15 @@ Public Class RemoteAppHostOptions
 
     Private Sub ResizeCards()
         Dim w = ScrollHost.ClientSize.Width - ScrollHost.Padding.Horizontal
-        If w < 300 Then w = 300
+        If w < Px(300) Then w = Px(300)
         For Each c As Control In CardFlow.Controls
-            c.Width = w
+            If c Is PolicySection Then
+                For Each inner As Control In PolicySection.Controls
+                    inner.Width = w
+                Next
+            Else
+                c.Width = w
+            End If
         Next
     End Sub
 
@@ -256,13 +256,16 @@ Public Class RemoteAppHostOptions
         Dim terminalServer = Registry.LocalMachine.OpenSubKey(TerminalServerKey, False)
         SingleSessionToggle.Checked = terminalServer Is Nothing OrElse Convert.ToInt32(terminalServer.GetValue("fSingleSessionPerUser", 1)) = 1
 
-        For Each policyName In PolicyCombos.Keys
-            Select Case readPolicy(policyName)
-                Case -1 : PolicyCombos(policyName).SelectedIndex = 0
-                Case 0 : PolicyCombos(policyName).SelectedIndex = 1
-                Case Else : PolicyCombos(policyName).SelectedIndex = 2
+        SetPolicies.Clear()
+        For r = 0 To RedirectionPolicies.GetLength(0) - 1
+            Select Case readPolicy(RedirectionPolicies(r, 0))
+                Case 0 : SetPolicies.Add(RedirectionPolicies(r, 1) & ": allowed")
+                Case Is > 0 : SetPolicies.Add(RedirectionPolicies(r, 1) & ": blocked")
             End Select
         Next
+        PolicySection.Visible = SetPolicies.Count > 0
+        PolicyLabel.Text = "A policy on this computer overrides the .rdp files for: " & String.Join(", ", SetPolicies) & "."
+        ClearPolicyToggle.Checked = False
 
         ResizeCards()
     End Sub
@@ -301,13 +304,11 @@ Public Class RemoteAppHostOptions
                 writePolicy("MaxIdleTime", GetTimeout(IdleCombo))
                 writePolicy("fResetBroken", If(LogoffToggle.Checked, 1, -1))
 
-                For Each policyName In PolicyCombos.Keys
-                    Select Case PolicyCombos(policyName).SelectedIndex
-                        Case 1 : writePolicy(policyName, 0)
-                        Case 2 : writePolicy(policyName, 1)
-                        Case Else : writePolicy(policyName, -1)
-                    End Select
-                Next
+                If ClearPolicyToggle.Checked Then
+                    For r = 0 To RedirectionPolicies.GetLength(0) - 1
+                        writePolicy(RedirectionPolicies(r, 0), -1)
+                    Next
+                End If
             End Using
             If WrapperToggle.Checked <> WrapperWasOn Then SaveWrapper(WrapperToggle.Checked)
         Catch ex As Exception
