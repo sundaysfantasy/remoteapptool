@@ -25,7 +25,25 @@ Public Class TrayProgram
 
         Dim created As Boolean
         Using mutex As New Mutex(True, "RemoteAppTray-" & Environment.UserName, created)
-            If Not created Then Return ' already running
+            If Not created Then
+                ' Another copy is running (for example an older version started with Windows):
+                ' close it, so the copy just started (usually the newer one) takes over.
+                Dim current = Process.GetCurrentProcess()
+                For Each other In Process.GetProcessesByName(current.ProcessName)
+                    If other.Id <> current.Id AndAlso other.SessionId = current.SessionId Then
+                        Try
+                            other.Kill()
+                            other.WaitForExit(5000)
+                        Catch
+                        End Try
+                    End If
+                Next
+                Try
+                    If Not mutex.WaitOne(5000) Then Return
+                Catch ex As AbandonedMutexException
+                    ' The closed copy owned the mutex; it now belongs to this one
+                End Try
+            End If
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
             Application.Run(New TrayProgram())

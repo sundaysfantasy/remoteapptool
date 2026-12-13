@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.3.4.0:
+New in 6.3.5.0:
+- RemoteApp Tray: starting it while another copy is running (for example an older version started with Windows) closes the other copy, so a new version takes effect without signing out.
+
+6.3.4.0:
 - RemoteApp Tray: Full desktop opens in a window (70% of the screen); the remote resolution follows the window when it is resized.
 - File Explorer entry always opens This PC (save Host Options in the VM again to update the entry).
 
