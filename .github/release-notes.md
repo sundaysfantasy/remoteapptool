@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.3.5.0:
+New in 6.3.6.0:
+- RemoteApp Tray: Full desktop opens full screen again, and without the RemoteApp shell (alternate shell) taken from the app .rdp file.
+
+6.3.5.0:
 - RemoteApp Tray: starting it while another copy is running (for example an older version started with Windows) closes the other copy, so a new version takes effect without signing out.
 
 6.3.4.0:
