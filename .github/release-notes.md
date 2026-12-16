@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.5.1.0:
+New in 6.5.2.0:
+- RDP options: recommended defaults now set the connection type to LAN and turn off network type detection (connection type:i:6, networkautodetect:i:0), for lower input lag with a VM on the same computer. Used for new installs, by Reset and by Recommended.
+
+6.5.1.0:
 - Host Options: recommended settings are preselected the first time on a computer (written on Save), and a Recommended button brings them back. "30 seconds" added to the session time limits.
 
 6.5.0.0:

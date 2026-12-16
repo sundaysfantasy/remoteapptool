@@ -158,9 +158,7 @@ Public Class RemoteAppCreateClientConnection
         If My.Settings.SavedRDPOptions <> "" Then
             additionalOptions = UnflattenArray(My.Settings.SavedRDPOptions)
         Else
-            additionalOptions = {
-                {}
-            }
+            additionalOptions = RDPOptionsWindow.RecommendedDefaultOptions
         End If
 
     End Sub

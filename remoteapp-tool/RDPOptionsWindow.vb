@@ -43,7 +43,9 @@ Public Class RDPOptionsWindow
         {"disableremoteappcapscheck", "disableremoteappcapscheck", "i", "1"},
         {"drivestoredirect", "drivestoredirect", "s", "*"},
         {"redirectcomports", "redirectcomports", "i", "1"},
-        {"use_multimon", "use multimon", "i", "1"}
+        {"use_multimon", "use multimon", "i", "1"},
+        {"connection_type", "connection type", "i", "6"},
+        {"networkautodetect", "networkautodetect", "i", "0"}
     }
 
     Private ReadOnly Options As New List(Of RdpOption)
