@@ -94,8 +94,8 @@ Public Class TrayProgram
     Private Sub BuildMenu()
         Menu.Items.Clear()
         Dim apps = LoadApps()
-        Dim running = RunningConnections()
-        Dim hosts = apps.Select(Function(a) a.Host).Union(running.Keys.Where(Function(h) h <> "?")).Distinct().OrderBy(Function(h) h).ToList()
+        Dim hosts = apps.Select(Function(a) a.Host).Distinct().OrderBy(Function(h) h).ToList()
+        Dim connected = ConnectedHosts(hosts)
 
         ' Apps
         Menu.Items.Add(Header("Apps"))
@@ -127,8 +127,8 @@ Public Class TrayProgram
             Menu.Items.Add(Header("Sessions"))
             For Each host In hosts
                 Dim h = host
-                Dim pids = If(running.ContainsKey(h), running(h), New List(Of Integer))
-                Dim state = If(pids.Count > 0, "connected", "not connected")
+                Dim isConnected = connected.Contains(h)
+                Dim state = If(isConnected, "connected", "not connected")
                 Dim item As New ToolStripMenuItem(h & "   -   " & state)
                 Dim user = SavedUser(h)
                 If user Is Nothing Then
@@ -136,9 +136,9 @@ Public Class TrayProgram
                     If fromFile IsNot Nothing Then user = fromFile.UserName
                 End If
 
-                item.DropDownItems.Add(New ToolStripMenuItem("Disconnect", Nothing, Sub(s, e) RunSafe(Sub() Disconnect(pids))) With {
-                    .Enabled = pids.Count > 0,
-                    .ToolTipText = "Closes the connection on this computer. The apps keep running in the VM; start any app again to get them back."
+                item.DropDownItems.Add(New ToolStripMenuItem("Disconnect", Nothing, Sub(s, e) RunSafe(Sub() Disconnect(h, user))) With {
+                    .Enabled = isConnected,
+                    .ToolTipText = "Closes the connection to this VM. The apps keep running in the VM; start any app again to get them back."
                 })
                 item.DropDownItems.Add(New ToolStripMenuItem("Log off", Nothing, Sub(s, e) ConfirmLogoff(h, user)) With {
                     .ToolTipText = "Ends the session in the VM and closes all its apps."
@@ -147,6 +147,10 @@ Public Class TrayProgram
                 item.DropDownItems.Add(New ToolStripMenuItem(If(SavedUser(h) Is Nothing, "Save credentials...", "Change saved credentials..."), Nothing, Sub(s, e) EditCredentials(h, user)))
                 Menu.Items.Add(item)
             Next
+            Menu.Items.Add(New ToolStripMenuItem("Disconnect all", Nothing, Sub(s, e) RunSafe(Sub() DisconnectAll())) With {
+                .Enabled = connected.Count > 0,
+                .ToolTipText = "Closes all Remote Desktop connections of this computer. The apps keep running in the VMs."
+            })
         End If
 
         ' Other

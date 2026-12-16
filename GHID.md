@@ -54,7 +54,7 @@ Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il po
 
 | Setare | Valoare recomandata | De ce |
 |---|---|---|
-| RemoteApp Tray entries | On | fara ea nu merg **Log off** si **File Explorer** din tray-ul de pe host |
+| RemoteApp Tray entries | On | fara ea nu merg **Disconnect**, **Log off** si **File Explorer** din tray-ul de pe host; dupa fiecare versiune noua apasa Save inca o data |
 | Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
 | Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
 | End disconnected sessions after | 1 day (sau dupa preferinta) | sesiunile uitate se inchid singure |
@@ -99,7 +99,8 @@ De acum aplicatiile pornesc fara sa ceara parola.
 | pornesti o aplicatie | click pe iconita din tray > numele aplicatiei |
 | deschizi fisierele din VM | click pe iconita > **File Explorer** |
 | intri pe desktopul VM-ului | click pe iconita > **Full desktop** (ecran complet). Cu **One session per user** On preia sesiunea din consola VMware; cu wrapper si One session per user Off are sesiunea ei. |
-| inchizi conexiunea, dar aplicatiile sa ramana deschise in VM | Sessions > VM > **Disconnect**; la urmatoarea pornire a oricarei aplicatii le regasesti |
+| inchizi conexiunea catre un VM, dar aplicatiile sa ramana deschise in el | Sessions > VM > **Disconnect**; la urmatoarea pornire a oricarei aplicatii le regasesti |
+| inchizi conexiunile catre toate VM-urile | Sessions > **Disconnect all** |
 | inchizi tot (inclusiv sesiunea ramasa dupa ce ai dat X) | Sessions > VM > **Log off** |
 | schimbi parola salvata | Sessions > VM > **Change saved credentials...** |
 
@@ -114,4 +115,4 @@ De acum aplicatiile pornesc fara sa ceara parola.
 | O fereastra a aplicatiei (de exemplu un prompt) nu apare pe host | In VM, Host Options > **Show administrator prompts in remote apps** On. Daca aplicatia ramane blocata: Tray > **Log off**, apoi porneste aplicatia din nou. |
 | Bara de limba ramane pe ecran dupa ce inchizi aplicatia | In VM, Host Options > **Hide the language bar** On; apoi Tray > **Log off** o data. |
 | Aplicatiile remote se deconecteaza cand intri in consola VMware | E comportamentul fara wrapper; vezi 1.2. |
-| **Log off** sau **File Explorer** din tray nu face nimic sau da eroare | In VM, Host Options > **RemoteApp Tray entries** On > Save. |
+| **Disconnect**, **Log off** sau **File Explorer** din tray nu face nimic sau da eroare | In VM, Host Options > **RemoteApp Tray entries** On > Save. |

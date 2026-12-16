@@ -5,5 +5,5 @@ Imports System.Runtime.InteropServices
 <Assembly: AssemblyDescription("Launches RemoteApps and manages their sessions from the notification area")>
 <Assembly: AssemblyProduct("RemoteApp Tool")>
 <Assembly: ComVisible(False)>
-<Assembly: AssemblyVersion("6.3.6.0")>
-<Assembly: AssemblyFileVersion("6.3.6.0")>
+<Assembly: AssemblyVersion("6.4.0.0")>
+<Assembly: AssemblyFileVersion("6.4.0.0")>
