@@ -52,14 +52,22 @@ Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il po
 
 ### 1.3 Host Options (RemoteApp Tool > Tools > Host Options...)
 
+La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doar **Save**. Butonul **Recommended** le readuce oricand.
+
 | Setare | Valoare recomandata | De ce |
 |---|---|---|
+| Allow any program | On | orice program din VM poate fi pornit ca RemoteApp, nu doar cele publicate |
+| Allow unlisted programs (policy) | Off | acelasi lucru ca mai sus, prin politica; nu e nevoie de ambele |
+| End disconnected sessions after | 30 seconds | sesiunea ramasa dupa ce inchizi aplicatiile se inchide singura |
+| Disconnect idle sessions after | Never | aplicatiile nu se deconecteaza cand nu lucrezi in ele |
+| Log off when a time limit is reached | Off | sesiunea se deconecteaza, nu se inchide fortat |
+| One session per user | On | Full desktop preia sesiunea din consola VMware |
 | RemoteApp Tray entries | On | fara ea nu merge **File Explorer** din tray-ul de pe host |
-| Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
+| Use RDP Wrapper | On (daca e instalat) | consola si aplicatiile remote au sesiuni separate |
 | Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
-| End disconnected sessions after | 1 day (sau dupa preferinta) | sesiunile uitate se inchid singure |
+| Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
 
-**Save**, apoi deconecteaza si reconecteaza aplicatiile ca setarile sa se aplice.
+**Save**, apoi inchide si porneste din nou aplicatiile remote ca setarile sa se aplice.
 
 ### 1.4 Publicarea aplicatiilor
 

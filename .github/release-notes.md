@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.5.0.0:
+New in 6.5.1.0:
+- Host Options: recommended settings are preselected the first time on a computer (written on Save), and a Recommended button brings them back. "30 seconds" added to the session time limits.
+
+6.5.0.0:
 - RemoteApp Tray: removed connection state, Disconnect, Disconnect all and Log off; the menu lists apps, File Explorer, Full desktop and saved credentials per VM, and opens without delay.
 - Host Options: "RemoteApp Tray entries" publishes only the File Explorer entry and removes the Log off and Disconnect entries of earlier versions.
 

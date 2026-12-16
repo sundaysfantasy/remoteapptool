@@ -40,6 +40,7 @@ Public Class RemoteAppHostOptions
     Private ReadOnly TimeoutChoices As New List(Of KeyValuePair(Of Integer, String)) From {
         New KeyValuePair(Of Integer, String)(-1, "Not configured"),
         New KeyValuePair(Of Integer, String)(0, "Never"),
+        New KeyValuePair(Of Integer, String)(30000, "30 seconds"),
         New KeyValuePair(Of Integer, String)(60000, "1 minute"),
         New KeyValuePair(Of Integer, String)(300000, "5 minutes"),
         New KeyValuePair(Of Integer, String)(600000, "10 minutes"),
@@ -97,6 +98,10 @@ Public Class RemoteAppHostOptions
         buttons.Controls.Add(saveButton)
         buttons.Controls.Add(cancelButton)
         footer.Controls.Add(buttons)
+        Dim recommendedButton = MakeButton("Recommended")
+        recommendedButton.Dock = DockStyle.Left
+        AddHandler recommendedButton.Click, Sub(s, e) ApplyRecommended()
+        footer.Controls.Add(recommendedButton)
         AcceptButton = saveButton
         Me.CancelButton = cancelButton
         AddHandler saveButton.Click, Sub(s, e)
@@ -271,11 +276,18 @@ Public Class RemoteAppHostOptions
         PolicyLabel.Text = "A policy on this computer overrides the .rdp files for: " & String.Join(", ", SetPolicies) & "."
         ClearPolicyToggle.Checked = False
 
+        ' First time on this computer: start from the recommended settings (written on Save)
+        If Not SavedBefore() Then ApplyRecommended()
+
         ResizeCards()
     End Sub
 
     Private Sub SaveValues()
         Try
+            Using toolKey = Registry.LocalMachine.CreateSubKey(ToolKeyPath)
+                toolKey.SetValue("HostOptionsSaved", 1, RegistryValueKind.DWord)
+            End Using
+
             Using allowList = Registry.LocalMachine.CreateSubKey(AllowListKey)
                 allowList.SetValue("fDisabledAllowList", If(DisableAllowListToggle.Checked, 1, 0), RegistryValueKind.DWord)
             End Using
@@ -319,6 +331,32 @@ Public Class RemoteAppHostOptions
             MessageBox.Show("The host options could not be saved:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
+
+    Private Const ToolKeyPath As String = "SOFTWARE\RemoteApp Tool"
+
+    ''' <summary>
+    ''' Recommended host settings for a VM used with RemoteApp Tray. Only the switches
+    ''' change; nothing is written until Save.
+    ''' </summary>
+    Private Sub ApplyRecommended()
+        DisableAllowListToggle.Checked = True
+        AllowUnlistedToggle.Checked = False
+        SetTimeout(DisconnectedCombo, 30000)
+        SetTimeout(IdleCombo, 0)
+        LogoffToggle.Checked = False
+        SingleSessionToggle.Checked = True
+        LogoffFromTrayToggle.Checked = True
+        If WrapperToggle.Enabled Then WrapperToggle.Checked = True
+        UacToggle.Checked = True
+        HideLangBarToggle.Checked = True
+    End Sub
+
+    ''' <summary>True once Host Options has been saved on this computer.</summary>
+    Private Function SavedBefore() As Boolean
+        Using key = Registry.LocalMachine.OpenSubKey(ToolKeyPath, False)
+            Return key IsNot Nothing AndAlso Convert.ToInt32(key.GetValue("HostOptionsSaved", 0)) = 1
+        End Using
+    End Function
 
     Private Sub SaveLogoffEntry(enabled As Boolean)
         ' Entries of earlier versions, no longer used by RemoteApp Tray
