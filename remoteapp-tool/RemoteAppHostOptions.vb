@@ -136,7 +136,7 @@ Public Class RemoteAppHostOptions
         CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session.", SingleSessionToggle))
 
         LogoffFromTrayToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes hidden entries for Disconnect (tsdiscon.exe), Log off (logoff.exe) and File Explorer (explorer.exe), used by RemoteApp Tray on the host.", LogoffFromTrayToggle))
+        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes a hidden File Explorer entry (explorer.exe), used by RemoteApp Tray on the host.", LogoffFromTrayToggle))
 
         ' Multiple sessions
         CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
@@ -240,7 +240,7 @@ Public Class RemoteAppHostOptions
         LogoffToggle.Checked = readPolicy("fResetBroken") = 1
 
         ' Log off entry
-        Using appKey = Registry.LocalMachine.OpenSubKey(AllowListKey & "\Applications\" & LogoffAppName, False)
+        Using appKey = Registry.LocalMachine.OpenSubKey(AllowListKey & "\Applications\" & ExplorerAppName, False)
             LogoffFromTrayToggle.Checked = appKey IsNot Nothing
         End Using
 
@@ -321,8 +321,9 @@ Public Class RemoteAppHostOptions
     End Sub
 
     Private Sub SaveLogoffEntry(enabled As Boolean)
-        SaveHiddenEntry(LogoffAppName, "Log off (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "logoff.exe"), "", enabled)
-        SaveHiddenEntry(DisconnectAppName, "Disconnect (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "tsdiscon.exe"), "", enabled)
+        ' Entries of earlier versions, no longer used by RemoteApp Tray
+        SaveHiddenEntry(LogoffAppName, "", "", "", False)
+        SaveHiddenEntry(DisconnectAppName, "", "", "", False)
         ' Explorer always opens a window on This PC, so it does not try to start as the shell of the session
         SaveHiddenEntry(ExplorerAppName, "File Explorer (RemoteApp Tray)", IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", enabled)
     End Sub

@@ -1,6 +1,10 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.4.0.0:
+New in 6.5.0.0:
+- RemoteApp Tray: removed connection state, Disconnect, Disconnect all and Log off; the menu lists apps, File Explorer, Full desktop and saved credentials per VM, and opens without delay.
+- Host Options: "RemoteApp Tray entries" publishes only the File Explorer entry and removes the Log off and Disconnect entries of earlier versions.
+
+6.4.0.0:
 - RemoteApp Tray: connection state per VM from the TCP connections of mstsc.exe (mstsc can serve every connection from one mstsc.exe -Embedding process, so the command line no longer tells the host).
 - Disconnect now closes only the chosen VM, by running tsdiscon.exe in its session; new Disconnect all closes every connection.
 - Host Options: "RemoteApp Tray entries" also publishes the hidden Disconnect entry (save Host Options again in each VM).

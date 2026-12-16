@@ -95,7 +95,6 @@ Public Class TrayProgram
         Menu.Items.Clear()
         Dim apps = LoadApps()
         Dim hosts = apps.Select(Function(a) a.Host).Distinct().OrderBy(Function(h) h).ToList()
-        Dim connected = ConnectedHosts(hosts)
 
         ' Apps
         Menu.Items.Add(Header("Apps"))
@@ -121,36 +120,21 @@ Public Class TrayProgram
             })
         Next
 
-        ' Sessions per host
+        ' Saved credentials per VM
         If hosts.Count > 0 Then
             Menu.Items.Add(New ToolStripSeparator())
-            Menu.Items.Add(Header("Sessions"))
+            Menu.Items.Add(Header("Credentials"))
             For Each host In hosts
                 Dim h = host
-                Dim isConnected = connected.Contains(h)
-                Dim state = If(isConnected, "connected", "not connected")
-                Dim item As New ToolStripMenuItem(h & "   -   " & state)
-                Dim user = SavedUser(h)
+                Dim saved = SavedUser(h)
+                Dim user = saved
                 If user Is Nothing Then
                     Dim fromFile = apps.FirstOrDefault(Function(a) a.Host = h AndAlso Not String.IsNullOrEmpty(a.UserName))
                     If fromFile IsNot Nothing Then user = fromFile.UserName
                 End If
-
-                item.DropDownItems.Add(New ToolStripMenuItem("Disconnect", Nothing, Sub(s, e) RunSafe(Sub() Disconnect(h, user))) With {
-                    .Enabled = isConnected,
-                    .ToolTipText = "Closes the connection to this VM. The apps keep running in the VM; start any app again to get them back."
-                })
-                item.DropDownItems.Add(New ToolStripMenuItem("Log off", Nothing, Sub(s, e) ConfirmLogoff(h, user)) With {
-                    .ToolTipText = "Ends the session in the VM and closes all its apps."
-                })
-                item.DropDownItems.Add(New ToolStripSeparator())
-                item.DropDownItems.Add(New ToolStripMenuItem(If(SavedUser(h) Is Nothing, "Save credentials...", "Change saved credentials..."), Nothing, Sub(s, e) EditCredentials(h, user)))
-                Menu.Items.Add(item)
+                Dim text = If(saved Is Nothing, h & "   -   save...", h & "   -   " & saved & " (change...)")
+                Menu.Items.Add(New ToolStripMenuItem(text, Nothing, Sub(s, e) EditCredentials(h, user)))
             Next
-            Menu.Items.Add(New ToolStripMenuItem("Disconnect all", Nothing, Sub(s, e) RunSafe(Sub() DisconnectAll())) With {
-                .Enabled = connected.Count > 0,
-                .ToolTipText = "Closes all Remote Desktop connections of this computer. The apps keep running in the VMs."
-            })
         End If
 
         ' Other
@@ -161,13 +145,6 @@ Public Class TrayProgram
                                                                                                End Sub)))
         Menu.Items.Add(New ToolStripMenuItem("Settings...", Nothing, Sub(s, e) ShowSettings()))
         Menu.Items.Add(New ToolStripMenuItem("Exit", Nothing, Sub(s, e) ExitTray()))
-    End Sub
-
-    Private Sub ConfirmLogoff(host As String, user As String)
-        Dim answer = MessageBox.Show("Log off the session on " & host & "?" & vbCrLf & vbCrLf &
-                                     "All apps in that session are closed. Unsaved work is lost.",
-                                     "RemoteApp Tray", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning)
-        If answer = DialogResult.OK Then RunSafe(Sub() Logoff(host, user))
     End Sub
 
     Private Sub EditCredentials(host As String, user As String)

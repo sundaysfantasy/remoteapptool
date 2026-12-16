@@ -1,4 +1,3 @@
-Imports System.Runtime.InteropServices
 Imports System.Text.RegularExpressions
 
 ''' <summary>A RemoteApp connection file (.rdp) from the apps folder.</summary>
@@ -11,15 +10,12 @@ Public Class RdpApp
 End Class
 
 ''' <summary>
-''' Reads .rdp files, finds the running Remote Desktop connections (mstsc.exe)
-''' and starts, disconnects or logs off sessions.
+''' Reads .rdp files and starts the connections: apps, File Explorer and full desktop.
 ''' </summary>
 Module RdpConnections
 
-    ' Name of the RemoteApp that RemoteApp Tool publishes on the VM for "Log off" (Host Options)
-    Public Const LogoffAppName As String = "RemoteAppToolLogoff"
+    ' Name of the RemoteApp that RemoteApp Tool publishes on the VM for File Explorer (Host Options)
     Public Const ExplorerAppName As String = "RemoteAppToolExplorer"
-    Public Const DisconnectAppName As String = "RemoteAppToolDisconnect"
 
     Public ReadOnly Property MstscPath As String
         Get
@@ -82,137 +78,8 @@ Module RdpConnections
         Return result.OrderBy(Function(a) a.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
     End Function
 
-    <StructLayout(LayoutKind.Sequential)>
-    Private Structure MIB_TCPROW_OWNER_PID
-        Public State As UInteger
-        Public LocalAddr As UInteger
-        Public LocalPort As UInteger
-        Public RemoteAddr As UInteger
-        Public RemotePort As UInteger
-        Public OwningPid As UInteger
-    End Structure
-
-    Private Const AF_INET As Integer = 2
-    Private Const TCP_TABLE_OWNER_PID_CONNECTIONS As Integer = 4
-    Private Const MIB_TCP_STATE_ESTAB As UInteger = 5
-
-    <DllImport("iphlpapi.dll", SetLastError:=True)>
-    Private Function GetExtendedTcpTable(table As IntPtr, ByRef size As Integer, sort As Boolean, af As Integer, tableClass As Integer, reserved As Integer) As UInteger
-    End Function
-
-    ''' <summary>Remote IPv4 endpoints (address:port) of the established TCP connections of mstsc.exe.</summary>
-    Private Function MstscEndpoints() As HashSet(Of String)
-        Dim result As New HashSet(Of String)
-        Dim pids As New HashSet(Of UInteger)
-        For Each p In Process.GetProcessesByName("mstsc")
-            pids.Add(CUInt(p.Id))
-            p.Dispose()
-        Next
-        If pids.Count = 0 Then Return result
-
-        Dim size = 0
-        GetExtendedTcpTable(IntPtr.Zero, size, False, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0)
-        Dim buffer = Marshal.AllocHGlobal(size)
-        Try
-            If GetExtendedTcpTable(buffer, size, False, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) <> 0 Then Return result
-            Dim count = Marshal.ReadInt32(buffer)
-            Dim rowSize = Marshal.SizeOf(GetType(MIB_TCPROW_OWNER_PID))
-            For i = 0 To count - 1
-                Dim row = CType(Marshal.PtrToStructure(New IntPtr(buffer.ToInt64() + 4 + i * rowSize), GetType(MIB_TCPROW_OWNER_PID)), MIB_TCPROW_OWNER_PID)
-                If row.State <> MIB_TCP_STATE_ESTAB OrElse Not pids.Contains(row.OwningPid) Then Continue For
-                Dim ip = New Net.IPAddress(row.RemoteAddr).ToString()
-                Dim port = ((row.RemotePort And &HFF) << 8) Or ((row.RemotePort >> 8) And &HFF)
-                result.Add(ip & ":" & port)
-            Next
-        Finally
-            Marshal.FreeHGlobal(buffer)
-        End Try
-        Return result
-    End Function
-
-    ''' <summary>
-    ''' Hosts that have an open Remote Desktop connection from this computer.
-    ''' mstsc can serve all connections from one process (mstsc.exe -Embedding), so the
-    ''' host is found from the TCP connections of mstsc.exe, not from its command line.
-    ''' </summary>
-    Public Function ConnectedHosts(hosts As IEnumerable(Of String)) As HashSet(Of String)
-        Dim result As New HashSet(Of String)
-        Dim endpoints As HashSet(Of String)
-        Try
-            endpoints = MstscEndpoints()
-        Catch
-            Return result
-        End Try
-        If endpoints.Count = 0 Then Return result
-
-        For Each host In hosts
-            Dim name = host
-            Dim port = 3389
-            Dim colon = host.LastIndexOf(":"c)
-            If colon > 0 AndAlso Integer.TryParse(host.Substring(colon + 1), port) Then name = host.Substring(0, colon)
-            Try
-                For Each address In Net.Dns.GetHostAddresses(name)
-                    If address.AddressFamily = Net.Sockets.AddressFamily.InterNetwork AndAlso endpoints.Contains(address.ToString() & ":" & port) Then
-                        result.Add(host)
-                        Exit For
-                    End If
-                Next
-            Catch
-                ' Name that does not resolve: treated as not connected
-            End Try
-        Next
-        Return result
-    End Function
-
     Public Sub Launch(app As RdpApp)
         Process.Start(New ProcessStartInfo(MstscPath, """" & app.FilePath & """") With {.UseShellExecute = False})
-    End Sub
-
-    ''' <summary>Closes all Remote Desktop connections of this computer; the sessions on the VMs stay, disconnected.</summary>
-    Public Sub DisconnectAll()
-        For Each p In Process.GetProcessesByName("mstsc")
-            Try
-                p.Kill()
-            Catch
-            End Try
-            p.Dispose()
-        Next
-    End Sub
-
-    ''' <summary>
-    ''' Disconnects the session on one host by starting the published tsdiscon.exe in it.
-    ''' The apps keep running in the VM. Needs "RemoteApp Tray entries" in Host Options on the VM.
-    ''' </summary>
-    Public Sub Disconnect(host As String, userName As String)
-        StartHelper(host, userName, DisconnectAppName, "Disconnect")
-    End Sub
-
-    ''' <summary>
-    ''' Ends the user's session on the host by starting the published logoff.exe in it.
-    ''' Needs "RemoteApp Tray entries" in Host Options on the VM.
-    ''' </summary>
-    Public Sub Logoff(host As String, userName As String)
-        StartHelper(host, userName, LogoffAppName, "Log off")
-    End Sub
-
-    Private Sub StartHelper(host As String, userName As String, appName As String, title As String)
-        Dim file = TempRdpPath(title, host)
-        Dim lines As New List(Of String) From {
-            "full address:s:" & host,
-            "remoteapplicationmode:i:1",
-            "remoteapplicationprogram:s:||" & appName,
-            "remoteapplicationname:s:" & title,
-            "disableremoteappcapscheck:i:1",
-            "prompt for credentials:i:0",
-            "redirectclipboard:i:0",
-            "redirectprinters:i:0",
-            "redirectsmartcards:i:0",
-            "redirectwebauthn:i:0",
-            "audiomode:i:2"
-        }
-        If Not String.IsNullOrEmpty(userName) Then lines.Add("username:s:" & userName)
-        IO.File.WriteAllLines(file, lines.ToArray(), Text.Encoding.Unicode)
-        Process.Start(New ProcessStartInfo(MstscPath, """" & file & """") With {.UseShellExecute = False})
     End Sub
 
     Private Function TempRdpPath(prefix As String, host As String) As String
