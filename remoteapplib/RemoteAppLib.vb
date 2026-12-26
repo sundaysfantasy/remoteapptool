@@ -61,10 +61,45 @@ End Class
 
 
 Public Class SystemRemoteApps
+    Public Const DefaultRegistryPath As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList\Applications"
+
     Private Legacy32bit As Boolean = False
-    Private RegistryPath As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList\Applications"
-    Private BaseKey As Microsoft.Win32.RegistryKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RegistryPath)
-    Private BaseKeyWrite As Microsoft.Win32.RegistryKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RegistryPath, True)
+    Private RegistryPath As String
+    Private BaseKey As Microsoft.Win32.RegistryKey
+    Private BaseKeyWrite As Microsoft.Win32.RegistryKey
+
+    Public Sub New()
+        Me.New(DefaultRegistryPath)
+    End Sub
+
+    ' Works on the applications under another HKLM key. Used by the tests.
+    Public Sub New(registryPath As String)
+        Me.RegistryPath = registryPath
+        BaseKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(registryPath)
+        BaseKeyWrite = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(registryPath, True)
+    End Sub
+
+    ' The name as it is stored: without spaces around it.
+    Public Shared Function NormalizeName(name As String) As String
+        If name Is Nothing Then Return ""
+        Return name.Trim()
+    End Function
+
+    ' Registry key names ignore case, so "TIA" and "tia" are the same application.
+    Public Shared Function SameName(a As String, b As String) As Boolean
+        Return String.Equals(NormalizeName(a), NormalizeName(b), StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ' True when an application with this name exists, whatever its letter case.
+    Public Function AppExists(name As String) As Boolean
+        Using key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RegistryPath)
+            If key Is Nothing Then Return False
+            For Each existing As String In key.GetSubKeyNames()
+                If SameName(existing, name) Then Return True
+            Next
+        End Using
+        Return False
+    End Function
 
     Public Sub Init()
         Dim RegistryPathCV As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\"
@@ -113,10 +148,8 @@ Public Class SystemRemoteApps
 
             For Each FTAValueName As String In FTAKey.GetValueNames
                 Dim FTA As New FileTypeAssociation
-                Dim FTAValue = FTAKey.GetValue(FTAValueName).ToString.Split(",")
                 FTA.Extension = FTAValueName
-                FTA.IconPath = FTAValue(0)
-                FTA.IconIndex = Val(FTAValue(1))
+                SplitIconValue(Convert.ToString(FTAKey.GetValue(FTAValueName)), FTA.IconPath, FTA.IconIndex)
 
                 FTACol.Add(FTA)
 
@@ -129,7 +162,26 @@ Public Class SystemRemoteApps
 
     End Function
 
+    ' Splits "path,index" at the last comma, because the path may contain commas.
+    ' A value without an index gets index 0.
+    Public Shared Sub SplitIconValue(value As String, ByRef iconPath As String, ByRef iconIndex As String)
+        If value Is Nothing Then value = ""
+        Dim comma = value.LastIndexOf(","c)
+        Dim index As Integer
+        If comma >= 0 AndAlso Integer.TryParse(value.Substring(comma + 1).Trim(), index) Then
+            iconPath = value.Substring(0, comma)
+            iconIndex = index.ToString()
+        Else
+            iconPath = value
+            iconIndex = "0"
+        End If
+    End Sub
+
     Public Sub SaveApp(RemoteApp As RemoteApp)
+        RemoteApp.Name = NormalizeName(RemoteApp.Name)
+        ' A blank name would write the values into the Applications key itself
+        If RemoteApp.Name = "" Then Throw New ArgumentException("The RemoteApp name must not be blank.")
+
         BaseKeyWrite.CreateSubKey(RemoteApp.Name)
 
         Dim AppKey As Microsoft.Win32.RegistryKey = BaseKey.OpenSubKey(RemoteApp.Name, True)
@@ -160,7 +212,7 @@ Public Class SystemRemoteApps
 
         Dim NewName = NewApp.Name
 
-        While GetApp(NewName) IsNot Nothing
+        While AppExists(NewName)
             NewName = NewName & " copy"
         End While
 
@@ -171,12 +223,25 @@ Public Class SystemRemoteApps
 
     Public Sub RenameApp(RemoteAppOldName As String, RemoteAppNewName As String)
         Dim App As New RemoteApp
-        Dim SystemApps As New SystemRemoteApps
+        Dim SystemApps As New SystemRemoteApps(RegistryPath)
+
+        RemoteAppNewName = NormalizeName(RemoteAppNewName)
+        If RemoteAppNewName = "" Then Throw New ArgumentException("The RemoteApp name must not be blank.")
 
         App = SystemApps.GetApp(RemoteAppOldName)
-        DeleteApp(RemoteAppOldName)
+        If App Is Nothing Then Throw New ArgumentException("RemoteApp not found: " & RemoteAppOldName)
         App.Name = RemoteAppNewName
-        SaveApp(App)
+
+        If SameName(RemoteAppOldName, RemoteAppNewName) Then
+            ' Only the letter case changes: the key is the same one, so it is replaced
+            DeleteApp(RemoteAppOldName)
+            SaveApp(App)
+        Else
+            If AppExists(RemoteAppNewName) Then Throw New InvalidOperationException("A RemoteApp with the same name already exists: " & RemoteAppNewName)
+            ' The new entry is written first, so a failure leaves the old one in place
+            SaveApp(App)
+            DeleteApp(RemoteAppOldName)
+        End If
     End Sub
 
     Public Sub DeleteApp(Name As String)

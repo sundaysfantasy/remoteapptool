@@ -191,7 +191,8 @@ Public Class RemoteAppMainWindow
     End Sub
 
     Private Sub ExitToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles ExitToolStripMenuItem.Click
-        End
+        ' Close, not End: End skips the shutdown code that saves the settings
+        Me.Close()
     End Sub
 
     Private Sub WebsiteToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles WebsiteToolStripMenuItem.Click

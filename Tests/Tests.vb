@@ -1,0 +1,430 @@
+Imports System.IO
+Imports Microsoft.Win32
+Imports RemoteAppLib
+
+''' <summary>
+''' Tests of the parts of RemoteApp Tool that have no window. Run Tests.exe;
+''' exit code 0 = all passed. The registry tests write only under
+''' HKLM\SOFTWARE\RemoteApp Tool Tests and need administrator rights;
+''' --skip-registry leaves them out.
+''' </summary>
+Module TestProgram
+
+    Private Failed As Integer = 0
+    Private Passed As Integer = 0
+
+    Private Sub Check(condition As Boolean, what As String)
+        If condition Then
+            Passed += 1
+        Else
+            Failed += 1
+            Console.WriteLine("FAIL: " & what)
+        End If
+    End Sub
+
+    Private Sub CheckEqual(expected As String, actual As String, what As String)
+        Check(String.Equals(expected, actual, StringComparison.Ordinal), what & " (expected [" & expected & "], got [" & actual & "])")
+    End Sub
+
+    Private Sub Group(name As String, body As Action)
+        Console.WriteLine("== " & name)
+        Try
+            body()
+        Catch ex As Exception
+            Failed += 1
+            Console.WriteLine("FAIL: " & name & " stopped: " & ex.ToString())
+        End Try
+    End Sub
+
+    Function Main(args As String()) As Integer
+        Group("RDP options", AddressOf RdpOptionsTests)
+        Group("Settings file", AddressOf SettingsFileTests)
+        Group("Settings provider", AddressOf SettingsProviderTests)
+        Group("Icon value", AddressOf IconValueTests)
+        If Array.IndexOf(args, "--skip-registry") >= 0 Then
+            Console.WriteLine("== Registry: skipped")
+        Else
+            Group("Registry", AddressOf RegistryTests)
+        End If
+        Console.WriteLine(Passed & " passed, " & Failed & " failed")
+        Return If(Failed = 0, 0, 1)
+    End Function
+
+#Region "RDP options"
+
+    Private Const CrLf As String = ChrW(13) & ChrW(10)
+
+    Private ReadOnly LegacyLines As String() = {
+        "disableremoteappcapscheck|disableremoteappcapscheck|i|1",
+        "drivestoredirect|drivestoredirect|s|*",
+        "prompt_for_credentials|prompt for credentials|i|1",
+        "promptcredentialonce|promptcredentialonce|i|0",
+        "redirectcomports|redirectcomports|i|1",
+        "span_monitors|span monitors|i|1",
+        "use_multimon|use multimon|i|1"
+    }
+
+    Private Function Find(rows As String(,), rdpName As String) As String
+        For r = 0 To RdpOptionsStore.RowCount(rows) - 1
+            If rows(r, 1) = rdpName Then Return rows(r, 3)
+        Next
+        Return Nothing
+    End Function
+
+    Private Sub RdpOptionsTests()
+        ' B1: nothing saved = recommended options, with LAN and without the credential prompt
+        For Each empty In New String() {Nothing, "", "   ", CrLf}
+            Dim rows = RdpOptionsStore.Parse(empty)
+            CheckEqual("6", RdpOptionsStore.RowCount(rows).ToString(), "empty text gives the recommended rows")
+            CheckEqual("6", Find(rows, "connection type"), "recommended has connection type 6")
+            CheckEqual("0", Find(rows, "networkautodetect"), "recommended has networkautodetect 0")
+            Check(Find(rows, "prompt for credentials") Is Nothing, "recommended has no prompt for credentials")
+        Next
+
+        ' B8: zero rows survive a save and a load
+        Dim none = RdpOptionsStore.Parse(RdpOptionsStore.NoneMarker)
+        CheckEqual("0", RdpOptionsStore.RowCount(none).ToString(), "(none) gives zero rows")
+        CheckEqual("(none)", RdpOptionsStore.Serialize(none), "zero rows are saved as (none)")
+        CheckEqual("(none)", RdpOptionsStore.Serialize(New String(,) {{}}), "an array without columns is saved as (none)")
+        CheckEqual("(none)", RdpOptionsStore.Serialize(Nothing), "Nothing is saved as (none)")
+        Dim editorEmpty(-1, 3) As String
+        CheckEqual("(none)", RdpOptionsStore.Serialize(editorEmpty), "the empty result of the options window is saved as (none)")
+        CheckEqual("0", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(RdpOptionsStore.Serialize(editorEmpty))).ToString(), "zero rows round trip")
+        CheckEqual("", RdpOptionsStore.ToRdpLines(none), "zero rows add nothing to the .rdp file")
+        CheckEqual("", RdpOptionsStore.ToRdpLines(New String(,) {{}}), "an array without columns adds nothing to the .rdp file")
+
+        ' Round trip, both kinds of line ends, a value with the separator in it
+        Dim custom = "audiomode|audiomode|i|2" & CrLf & "x|shell working directory|s|C:\a|b"
+        Dim parsed = RdpOptionsStore.Parse(custom)
+        CheckEqual("2", RdpOptionsStore.RowCount(parsed).ToString(), "two rows parsed")
+        CheckEqual("C:\a|b", Find(parsed, "shell working directory"), "a value keeps its | character")
+        CheckEqual(custom, RdpOptionsStore.Serialize(parsed), "rows round trip")
+        CheckEqual("2", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(custom.Replace(CrLf, ChrW(10)))).ToString(), "rows separated by LF only are read")
+        CheckEqual("audiomode:i:2" & CrLf & "shell working directory:s:C:\a|b", RdpOptionsStore.ToRdpLines(parsed), ".rdp lines")
+        CheckEqual("6", RdpOptionsStore.RowCount(RdpOptionsStore.Parse("not an option list")).ToString(), "text without valid rows gives the recommended rows")
+        CheckEqual("1", RdpOptionsStore.RowCount(RdpOptionsStore.Parse("broken" & CrLf & "audiomode|audiomode|i|2")).ToString(), "invalid lines are skipped")
+
+        ' The recommended list round trips and is not taken for the old default
+        Dim recommendedText = RdpOptionsStore.Serialize(RdpOptionsStore.Recommended())
+        CheckEqual("6", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(recommendedText)).ToString(), "recommended rows round trip")
+        Check(Not RdpOptionsStore.IsLegacyDefault(recommendedText), "recommended list is not the old default")
+
+        ' The old default list, as .NET saved it and as an XML reader returns it
+        Dim legacy = String.Join(CrLf, LegacyLines)
+        Check(RdpOptionsStore.IsLegacyDefault(legacy), "old default list recognised (CRLF)")
+        Check(RdpOptionsStore.IsLegacyDefault(legacy.Replace(CrLf, ChrW(10))), "old default list recognised (LF)")
+        Check(RdpOptionsStore.IsLegacyDefault(LegacyLines(2) & CrLf & LegacyLines(3) & CrLf & LegacyLines(1)), "old default list as saved by the options window recognised")
+        Check(Not RdpOptionsStore.IsLegacyDefault(legacy & CrLf & "audiomode|audiomode|i|2"), "old list with an added option is kept")
+        Check(Not RdpOptionsStore.IsLegacyDefault(legacy.Replace("drivestoredirect|s|*", "drivestoredirect|s|C:")), "old list with a changed value is kept")
+        Check(Not RdpOptionsStore.IsLegacyDefault(LegacyLines(1)), "a single option of the old list is kept")
+        Check(Not RdpOptionsStore.IsLegacyDefault(""), "empty text is not the old default")
+        Check(Not RdpOptionsStore.IsLegacyDefault(RdpOptionsStore.NoneMarker), "(none) is not the old default")
+    End Sub
+
+#End Region
+
+#Region "Settings file"
+
+    Private Function NewTempFolder() As String
+        Dim folder = Path.Combine(Path.GetTempPath(), "RemoteAppToolTests-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Return folder
+    End Function
+
+    Private Function XmlText(value As String) As String
+        Return value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
+    End Function
+
+    ''' <summary>A user.config as .NET writes it for the settings of RemoteApp Tool.</summary>
+    Private Sub WriteUserConfig(root As String, company As String, program As String, version As String, section As String, values As Dictionary(Of String, String), written As Date)
+        Dim folder = Path.Combine(Path.Combine(Path.Combine(root, company), program), version)
+        Directory.CreateDirectory(folder)
+        Dim text As New System.Text.StringBuilder
+        text.Append("<?xml version=""1.0"" encoding=""utf-8""?>" & CrLf & "<configuration>" & CrLf & "    <userSettings>" & CrLf & "        <" & section & ">" & CrLf)
+        For Each pair In values
+            text.Append("            <setting name=""" & pair.Key & """ serializeAs=""String"">" & CrLf)
+            text.Append("                <value>" & XmlText(pair.Value) & "</value>" & CrLf & "            </setting>" & CrLf)
+        Next
+        text.Append("        </" & section & ">" & CrLf & "    </userSettings>" & CrLf & "</configuration>")
+        Dim fileName = Path.Combine(folder, "user.config")
+        File.WriteAllText(fileName, text.ToString(), System.Text.Encoding.UTF8)
+        File.SetLastWriteTimeUtc(fileName, written)
+    End Sub
+
+    Private Function Pairs(ParamArray items As String()) As Dictionary(Of String, String)
+        Dim result As New Dictionary(Of String, String)
+        For i = 0 To items.Length - 2 Step 2
+            result(items(i)) = items(i + 1)
+        Next
+        Return result
+    End Function
+
+    Private Const Company As String = "kimmknight,_MrBrianGale,_wk6768,_danielb7390"
+
+    Private Sub SettingsFileTests()
+        Dim work = NewTempFolder()
+        Dim oldPath = AppSettingsFile.FilePath
+        Dim oldRoot = AppSettingsFile.LegacyRoot
+        Try
+            ' Save and load, with characters that need care in XML
+            AppSettingsFile.FilePath = Path.Combine(Path.Combine(work, "a"), "settings.xml")
+            AppSettingsFile.LegacyRoot = Path.Combine(work, "no-such-folder")
+            Dim values = Pairs("SavedServerAddress", "vm <1> & ""x""", "SavedRDPOptions", "a|b|i|1" & CrLf & "c|d|s|*", "Empty", "")
+            AppSettingsFile.Save(values)
+            AppSettingsFile.Save(values) ' second write replaces the file
+            Dim loaded = AppSettingsFile.Load()
+            CheckEqual("3", loaded.Count.ToString(), "three values loaded")
+            CheckEqual("vm <1> & ""x""", loaded("SavedServerAddress"), "special characters round trip")
+            CheckEqual("", loaded("Empty"), "empty value round trips")
+            CheckEqual("2", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(loaded("SavedRDPOptions"))).ToString(), "option rows round trip through the file")
+            Check(Not File.Exists(AppSettingsFile.FilePath & ".tmp"), "no temporary file is left")
+
+            ' No file and nothing to import: empty set, and the file is created
+            AppSettingsFile.FilePath = Path.Combine(Path.Combine(work, "b"), "settings.xml")
+            CheckEqual("0", AppSettingsFile.Load().Count.ToString(), "first run without earlier settings gives no values")
+            Check(File.Exists(AppSettingsFile.FilePath), "the settings file is created on the first run")
+
+            ' B2: import from the user.config of earlier versions, kept per folder and version
+            Dim root = Path.Combine(work, "local")
+            Dim legacy = String.Join(CrLf, LegacyLines)
+            WriteUserConfig(root, Company, "RemoteApp_Tool.exe_Url_aaaa", "6.5.0.0", AppSettingsFile.LegacySectionName,
+                            Pairs("SavedServerAddress", "OLDVM", "SavedServerPort", "3390"), New Date(2026, 1, 1))
+            WriteUserConfig(root, Company, "RemoteApp_Tool.exe_Url_bbbb", "6.5.2.0", AppSettingsFile.LegacySectionName,
+                            Pairs("SavedServerAddress", "VM11P", "SavedServerPort", "3391", "SavedRDPOptions", legacy, "MainWindowWidth", "900"), New Date(2026, 6, 1))
+            WriteUserConfig(root, Company, "RemoteApp_Tool.exe_Url_bbbb", "6.4.0.0", AppSettingsFile.LegacySectionName,
+                            Pairs("SavedServerAddress", "OLDER"), New Date(2026, 3, 1))
+            ' Newer files that are not settings of RemoteApp Tool
+            WriteUserConfig(root, Company, "RemoteAppTray.exe_Url_cccc", "6.5.2.0", "RemoteAppTray.My.MySettings",
+                            Pairs("SavedServerAddress", "TRAY"), New Date(2026, 9, 1))
+            WriteUserConfig(root, "Other", "Other.exe_Url_dddd", "1.0.0.0", AppSettingsFile.LegacySectionName,
+                            Pairs("SavedServerAddress", "OTHER"), New Date(2026, 9, 1))
+            Directory.CreateDirectory(Path.Combine(Path.Combine(Path.Combine(root, Company), "RemoteApp_Tool.exe_Url_eeee"), "6.5.1.0"))
+            File.WriteAllText(Path.Combine(Path.Combine(Path.Combine(Path.Combine(root, Company), "RemoteApp_Tool.exe_Url_eeee"), "6.5.1.0"), "user.config"), "not xml")
+
+            Dim found = AppSettingsFile.FindLegacyUserConfig(root)
+            Check(found IsNot Nothing AndAlso found.Contains("bbbb") AndAlso found.Contains("6.5.2.0"), "the most recently written user.config of RemoteApp Tool is found: " & found)
+
+            AppSettingsFile.LegacyRoot = root
+            AppSettingsFile.FilePath = Path.Combine(Path.Combine(work, "c"), "settings.xml")
+            Dim imported = AppSettingsFile.Load()
+            CheckEqual("VM11P", imported("SavedServerAddress"), "server address imported")
+            CheckEqual("3391", imported("SavedServerPort"), "port imported")
+            CheckEqual("900", imported("MainWindowWidth"), "window width imported")
+            Check(Not imported.ContainsKey("SavedRDPOptions"), "B1: the old default option list is not carried over")
+
+            ' The import happens once: later changes of the old files are not read again
+            WriteUserConfig(root, Company, "RemoteApp_Tool.exe_Url_ffff", "6.5.2.0", AppSettingsFile.LegacySectionName,
+                            Pairs("SavedServerAddress", "LATER"), New Date(2026, 12, 1))
+            CheckEqual("VM11P", AppSettingsFile.Load()("SavedServerAddress"), "the import is done once")
+
+            ' Options the user changed are carried over
+            Dim root2 = Path.Combine(work, "local2")
+            WriteUserConfig(root2, Company, "RemoteApp_Tool.exe_Url_aaaa", "6.5.2.0", AppSettingsFile.LegacySectionName,
+                            Pairs("SavedRDPOptions", legacy & CrLf & "audiomode|audiomode|i|2"), New Date(2026, 6, 1))
+            AppSettingsFile.LegacyRoot = root2
+            AppSettingsFile.FilePath = Path.Combine(Path.Combine(work, "d"), "settings.xml")
+            Dim kept = AppSettingsFile.Load()
+            Check(kept.ContainsKey("SavedRDPOptions"), "a changed option list is carried over")
+            CheckEqual("8", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(kept("SavedRDPOptions"))).ToString(), "the carried over list has its eight rows")
+
+            ' An unreadable settings file does not stop the program and is kept aside
+            AppSettingsFile.FilePath = Path.Combine(Path.Combine(work, "e"), "settings.xml")
+            Directory.CreateDirectory(Path.GetDirectoryName(AppSettingsFile.FilePath))
+            File.WriteAllText(AppSettingsFile.FilePath, "<settings><setting")
+            CheckEqual("0", AppSettingsFile.Load().Count.ToString(), "an unreadable file gives no values")
+            Check(File.Exists(AppSettingsFile.FilePath & ".bad"), "the unreadable file is kept as .bad")
+        Finally
+            AppSettingsFile.FilePath = oldPath
+            AppSettingsFile.LegacyRoot = oldRoot
+            Try
+                Directory.Delete(work, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    Private Sub SettingsProviderTests()
+        Dim work = NewTempFolder()
+        Dim oldPath = AppSettingsFile.FilePath
+        Dim oldRoot = AppSettingsFile.LegacyRoot
+        Try
+            Dim root = Path.Combine(work, "local")
+            WriteUserConfig(root, Company, "RemoteApp_Tool.exe_Url_aaaa", "6.5.2.0", AppSettingsFile.LegacySectionName,
+                            Pairs("SavedServerAddress", "VM11P", "SavedServerPort", "3391", "SavedOpenWithNotepad", "True",
+                                  "MainWindowWidth", "900", "SavedRDPOptions", String.Join(CrLf, LegacyLines)), New Date(2026, 6, 1))
+            AppSettingsFile.LegacyRoot = root
+            AppSettingsFile.FilePath = Path.Combine(Path.Combine(work, "p"), "settings.xml")
+
+            Dim settings = My.MySettings.Default
+            settings.Reload()
+
+            ' First run of this version: values of the earlier version, whatever folder it ran from
+            CheckEqual("VM11P", settings.SavedServerAddress, "My.Settings: server address from the earlier version")
+            CheckEqual("3391", settings.SavedServerPort.ToString(), "My.Settings: port from the earlier version")
+            Check(settings.SavedOpenWithNotepad, "My.Settings: Boolean from the earlier version")
+            CheckEqual("900", settings.MainWindowWidth.ToString(), "My.Settings: Long from the earlier version")
+            CheckEqual("", settings.SavedRDPOptions, "My.Settings: the old default option list became the recommended one")
+            CheckEqual("True", settings.SavedMSIShortcutDesktop.ToString(), "My.Settings: a value never saved has its default")
+            CheckEqual("remote", settings.SavedShortcutTag, "My.Settings: a text never saved has its default")
+
+            ' Change, save, read again
+            settings.SavedServerAddress = "SCE11P"
+            settings.SavedServerPort = 3392
+            settings.SavedUseRDGateway = True
+            settings.SavedRDPOptions = RdpOptionsStore.NoneMarker
+            settings.Save()
+            Dim saved = AppSettingsFile.ReadFile(AppSettingsFile.FilePath)
+            CheckEqual("SCE11P", saved("SavedServerAddress"), "file: changed text")
+            CheckEqual("3392", saved("SavedServerPort"), "file: changed number")
+            CheckEqual("True", saved("SavedUseRDGateway"), "file: changed Boolean")
+            CheckEqual("900", saved("MainWindowWidth"), "file: an imported value stays")
+            Check(Not saved.ContainsKey("SavedShortcutTag"), "file: a value never changed is not written")
+
+            settings.SavedServerAddress = "not saved"
+            settings.Reload()
+            CheckEqual("SCE11P", settings.SavedServerAddress, "My.Settings: saved text read again")
+            CheckEqual("3392", settings.SavedServerPort.ToString(), "My.Settings: saved number read again")
+            Check(settings.SavedUseRDGateway, "My.Settings: saved Boolean read again")
+            CheckEqual("0", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(settings.SavedRDPOptions)).ToString(), "B8: no options stay no options after a restart")
+
+            ' Reset in Create Client Connection stores the empty text = recommended
+            settings.SavedRDPOptions = ""
+            settings.Save()
+            settings.Reload()
+            CheckEqual("6", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(settings.SavedRDPOptions)).ToString(), "after Reset the recommended options are used")
+
+            ' New install: no earlier settings at all
+            AppSettingsFile.LegacyRoot = Path.Combine(work, "no-such-folder")
+            AppSettingsFile.FilePath = Path.Combine(Path.Combine(work, "q"), "settings.xml")
+            settings.Reload()
+            CheckEqual("", settings.SavedServerAddress, "new install: empty server address")
+            CheckEqual("3389", settings.SavedServerPort.ToString(), "new install: port 3389")
+            Dim rows = RdpOptionsStore.Parse(settings.SavedRDPOptions)
+            CheckEqual("6", Find(rows, "connection type"), "B1: new install uses connection type 6")
+            Check(Find(rows, "prompt for credentials") Is Nothing, "B1: new install does not ask for credentials every time")
+        Finally
+            AppSettingsFile.FilePath = oldPath
+            AppSettingsFile.LegacyRoot = oldRoot
+            Try
+                Directory.Delete(work, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+#End Region
+
+#Region "Registry"
+
+    Private Sub IconValueTests()
+        Dim iconPath As String = Nothing
+        Dim iconIndex As String = Nothing
+        SystemRemoteApps.SplitIconValue("C:\a\b.exe,3", iconPath, iconIndex)
+        CheckEqual("C:\a\b.exe|3", iconPath & "|" & iconIndex, "path and index")
+        SystemRemoteApps.SplitIconValue("C:\a, b\c.exe,-12", iconPath, iconIndex)
+        CheckEqual("C:\a, b\c.exe|-12", iconPath & "|" & iconIndex, "path with a comma")
+        SystemRemoteApps.SplitIconValue("C:\a\b.exe", iconPath, iconIndex)
+        CheckEqual("C:\a\b.exe|0", iconPath & "|" & iconIndex, "value without an index")
+        SystemRemoteApps.SplitIconValue("C:\a, b\c.exe", iconPath, iconIndex)
+        CheckEqual("C:\a, b\c.exe|0", iconPath & "|" & iconIndex, "path with a comma and no index")
+        SystemRemoteApps.SplitIconValue("", iconPath, iconIndex)
+        CheckEqual("|0", iconPath & "|" & iconIndex, "empty value")
+        SystemRemoteApps.SplitIconValue(Nothing, iconPath, iconIndex)
+        CheckEqual("|0", iconPath & "|" & iconIndex, "missing value")
+    End Sub
+
+    Private Const TestRoot As String = "SOFTWARE\RemoteApp Tool Tests"
+    Private Const TestApps As String = TestRoot & "\Applications"
+
+    Private Function NewApp(name As String, fullName As String) As RemoteApp
+        Dim app As New RemoteApp
+        app.Name = name
+        app.FullName = fullName
+        app.Path = "C:\Windows\notepad.exe"
+        app.VPath = "C:\Windows\notepad.exe"
+        app.IconPath = "C:\Windows\notepad.exe"
+        Return app
+    End Function
+
+    Private Function KeyNames() As String
+        Using key = Registry.LocalMachine.OpenSubKey(TestApps)
+            Dim names = key.GetSubKeyNames()
+            Array.Sort(names, StringComparer.Ordinal)
+            Return String.Join(";", names)
+        End Using
+    End Function
+
+    Private Function Throws(body As Action) As Boolean
+        Try
+            body()
+            Return False
+        Catch ex As Exception
+            Return True
+        End Try
+    End Function
+
+    Private Sub RegistryTests()
+        Registry.LocalMachine.DeleteSubKeyTree(TestRoot, False)
+        Registry.LocalMachine.CreateSubKey(TestApps).Close()
+        Try
+            ' B3: a blank name is refused and nothing lands in the Applications key
+            Check(Throws(Sub() Call New SystemRemoteApps(TestApps).SaveApp(NewApp("", "Blank"))), "a blank name is refused")
+            Check(Throws(Sub() Call New SystemRemoteApps(TestApps).SaveApp(NewApp("   ", "Blank"))), "a name of spaces is refused")
+            Using key = Registry.LocalMachine.OpenSubKey(TestApps)
+                CheckEqual("0", key.GetValueNames().Length.ToString(), "no value is written into the Applications key")
+                CheckEqual("0", key.GetSubKeyNames().Length.ToString(), "no application is created")
+            End Using
+
+            ' The name is saved without spaces around it
+            Call New SystemRemoteApps(TestApps).SaveApp(NewApp("  TIA  ", "TIA Portal"))
+            CheckEqual("TIA", KeyNames(), "the name is saved trimmed")
+            Dim apps As New SystemRemoteApps(TestApps)
+            Check(apps.AppExists("TIA"), "exists: same name")
+            Check(apps.AppExists("tia"), "exists: other letter case")
+            Check(apps.AppExists(" Tia "), "exists: spaces around")
+            Check(Not apps.AppExists("TIA2"), "another name does not exist")
+            Check(Not apps.AppExists(""), "a blank name does not exist")
+
+            ' Rename onto an existing application is refused and both stay
+            Call New SystemRemoteApps(TestApps).SaveApp(NewApp("EPLAN", "EPLAN P8"))
+            Check(Throws(Sub() Call New SystemRemoteApps(TestApps).RenameApp("EPLAN", "tia")), "rename onto an existing name is refused")
+            CheckEqual("EPLAN;TIA", KeyNames(), "both applications are still there")
+            CheckEqual("TIA Portal", New SystemRemoteApps(TestApps).GetApp("TIA").FullName, "the existing application is not overwritten")
+            CheckEqual("EPLAN P8", New SystemRemoteApps(TestApps).GetApp("EPLAN").FullName, "the renamed application is not lost")
+            Check(Throws(Sub() Call New SystemRemoteApps(TestApps).RenameApp("EPLAN", "  ")), "rename to a blank name is refused")
+            CheckEqual("EPLAN;TIA", KeyNames(), "a refused rename changes nothing")
+
+            ' Rename that only changes the letter case
+            Call New SystemRemoteApps(TestApps).RenameApp("EPLAN", "Eplan")
+            CheckEqual("Eplan;TIA", KeyNames(), "the letter case of a name can be changed")
+            CheckEqual("EPLAN P8", New SystemRemoteApps(TestApps).GetApp("Eplan").FullName, "values kept when the letter case changes")
+
+            ' Ordinary rename
+            Call New SystemRemoteApps(TestApps).RenameApp("Eplan", "Eplan P8")
+            CheckEqual("Eplan P8;TIA", KeyNames(), "rename")
+            CheckEqual("EPLAN P8", New SystemRemoteApps(TestApps).GetApp("Eplan P8").FullName, "values kept by rename")
+
+            ' Duplicate does not overwrite a name that differs only in letter case
+            Call New SystemRemoteApps(TestApps).DuplicateApp("TIA")
+            CheckEqual("Eplan P8;TIA;TIA copy", KeyNames(), "duplicate")
+
+            ' B10: file type values without an index, and with a comma in the path
+            Using key = Registry.LocalMachine.CreateSubKey(TestApps & "\TIA\Filetypes")
+                key.SetValue(".ap20", "C:\Program Files\Siemens\a.exe")
+                key.SetValue(".zap20", "C:\Tools, v2\a.exe,4")
+            End Using
+            Dim tia = New SystemRemoteApps(TestApps).GetApp("TIA")
+            CheckEqual("2", tia.FileTypeAssociations.Count.ToString(), "both file types are read")
+            For Each fta As FileTypeAssociation In tia.FileTypeAssociations
+                If fta.Extension = ".ap20" Then CheckEqual("C:\Program Files\Siemens\a.exe|0", fta.IconPath & "|" & fta.IconIndex, "file type without an index")
+                If fta.Extension = ".zap20" Then CheckEqual("C:\Tools, v2\a.exe|4", fta.IconPath & "|" & fta.IconIndex, "file type with a comma in the path")
+            Next
+            CheckEqual("3", New SystemRemoteApps(TestApps).GetAll().Count.ToString(), "the list of applications loads with such values")
+        Finally
+            Registry.LocalMachine.DeleteSubKeyTree(TestRoot, False)
+        End Try
+    End Sub
+
+#End Region
+
+End Module

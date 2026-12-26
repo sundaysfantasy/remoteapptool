@@ -100,6 +100,7 @@
       <HintPath>.\IconLib.dll</HintPath>
     </Reference>
     <Reference Include="System" />
+    <Reference Include="System.Configuration" />
     <Reference Include="System.ServiceProcess" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
@@ -121,6 +122,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ApplicationEvents.vb" />
+    <Compile Include="AppSettingsFile.vb" />
+    <Compile Include="RdpOptionsStore.vb" />
     <Compile Include="RDPOptionsWindow.vb">
       <SubType>Form</SubType>
     </Compile>

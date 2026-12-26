@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - fixes-security
     paths-ignore:
       - '**.md'
   workflow_dispatch:
@@ -35,6 +36,14 @@ jobs:
             exit 1
           }
 
+      - name: Tests
+        shell: pwsh
+        run: |
+          msbuild "Tests/Tests.vbproj" /p:Configuration=Release /p:FrameworkPathOverride="$env:FWREFS" /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "Tests/bin/Release/Tests.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Package
         shell: pwsh
         run: |
@@ -57,6 +66,7 @@ jobs:
             ${{ env.ZIP }}.sha256
 
       - name: Create release
+        if: github.ref == 'refs/heads/master'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

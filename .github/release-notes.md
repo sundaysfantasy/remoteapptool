@@ -1,6 +1,17 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.5.2.0:
+New in 6.5.3.0:
+- Settings are kept in %APPDATA%\RemoteApp Tool\settings.xml, independent of the program folder and version (before, each new version or folder started from the defaults). The settings of the earlier version are taken over on the first start; its user.config files are left in place.
+- A new install, and an install that still had the old default RDP option list, uses the recommended options (LAN connection type, no network detection, no credential prompt on every connection). .rdp files created earlier are not changed: create them again.
+- Create Client Connection: Save writes the settings at once; RDP options with everything reset stay empty after a restart.
+- File > Exit saves the settings like closing the window does.
+- RemoteApp names: a blank name is refused; names that differ only in letter case or surrounding spaces count as the same application (no silent overwrite); rename writes the new entry before removing the old one.
+- File type associations: an icon value without an index, or with a comma in the path, no longer breaks the application list.
+- Host Options: the window stays open and reports the error when the settings could not be saved.
+- RemoteApp Tray: with Start with Windows on, the entry follows the copy started last, so a new version in another folder replaces the old one at the next sign-in.
+- Automated tests run before every release.
+
+6.5.2.0:
 - RDP options: recommended defaults now set the connection type to LAN and turn off network type detection (connection type:i:6, networkautodetect:i:0), for lower input lag with a VM on the same computer. Used for new installs, by Reset and by Recommended.
 
 6.5.1.0:

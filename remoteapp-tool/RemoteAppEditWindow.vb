@@ -143,18 +143,9 @@ Public Class RemoteAppEditWindow
     End Sub
 
     Private Function DoesAppExist(AppName As String) As Boolean
-        Dim AppExists = False
-
+        ' Registry key names ignore letter case and the name is saved without spaces around it
         Dim sra As New SystemRemoteApps
-        Dim AppCol As New RemoteAppCollection
-
-        AppCol = sra.GetAll
-
-        For Each App As RemoteApp In AppCol
-            If App.Name = AppName Then AppExists = True
-        Next
-
-        Return AppExists
+        Return sra.AppExists(AppName)
     End Function
 
     Private Sub SaveButton_Click(sender As Object, e As EventArgs) Handles SaveButton.Click
@@ -162,7 +153,7 @@ Public Class RemoteAppEditWindow
     End Sub
 
     Private Sub SaveAndCloseOrWindow()
-        If Me.ShortNameText.Text = "" Then
+        If Me.ShortNameText.Text.Trim = "" Then
             MessageBox.Show("Name must not be blank.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
             Me.ShowDialog()
         ElseIf Me.FullNameText.Text = "" Then
@@ -171,31 +162,41 @@ Public Class RemoteAppEditWindow
         ElseIf Me.PathText.Text = "" Then
             MessageBox.Show("Path must not be blank.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
             Me.ShowDialog()
-        ElseIf Not Me.ShortNameText.Text = RemoteApp.Name And DoesAppExist(Me.ShortNameText.Text) Then
+        ElseIf Not SystemRemoteApps.SameName(Me.ShortNameText.Text, RemoteApp.Name) AndAlso DoesAppExist(Me.ShortNameText.Text) Then
             MessageBox.Show("A RemoteApp with the same name already exists.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
             Me.ShowDialog()
-        ElseIf Me.Text = "New RemoteApp" And DoesAppExist(Me.ShortNameText.Text) Then
+        ElseIf Me.Text = "New RemoteApp" AndAlso DoesAppExist(Me.ShortNameText.Text) Then
             MessageBox.Show("A RemoteApp with the same name already exists.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
             Me.ShowDialog()
-        Else
-            SaveRemoteApp(Me.ShortNameText.Text.Trim, Me.FullNameText.Text, Me.PathText.Text, Me.PathText.Text, Me.CommandLineText.Text, Me.CommandLineOptionCombo.SelectedIndex, Me.IconPathText.Text, Val(IconIndexText.Text), Me.TSWAbox.SelectedIndex)
+        ElseIf TrySaveRemoteApp() Then
             Me.Close()
+        Else
+            Me.ShowDialog()
         End If
     End Sub
 
+    Private Function TrySaveRemoteApp() As Boolean
+        Try
+            SaveRemoteApp(Me.ShortNameText.Text.Trim, Me.FullNameText.Text, Me.PathText.Text, Me.PathText.Text, Me.CommandLineText.Text, Me.CommandLineOptionCombo.SelectedIndex, Me.IconPathText.Text, Val(IconIndexText.Text), Me.TSWAbox.SelectedIndex)
+            Return True
+        Catch ex As Exception
+            MessageBox.Show("The RemoteApp could not be saved:" & vbCrLf & vbCrLf & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
+            Return False
+        End Try
+    End Function
+
     Private Sub SaveAndClose()
-        If Me.ShortNameText.Text = "" Then
+        If Me.ShortNameText.Text.Trim = "" Then
             MessageBox.Show("Name must not be blank.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
         ElseIf Me.FullNameText.Text = "" Then
             MessageBox.Show("Full name must not be blank.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
         ElseIf Me.PathText.Text = "" Then
             MessageBox.Show("Path must not be blank.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
-        ElseIf Not Me.ShortNameText.Text = RemoteApp.Name And DoesAppExist(Me.ShortNameText.Text) Then
+        ElseIf Not SystemRemoteApps.SameName(Me.ShortNameText.Text, RemoteApp.Name) AndAlso DoesAppExist(Me.ShortNameText.Text) Then
             MessageBox.Show("A RemoteApp with the same name already exists.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
-        ElseIf Me.Text = "New RemoteApp" And DoesAppExist(Me.ShortNameText.Text) Then
+        ElseIf Me.Text = "New RemoteApp" AndAlso DoesAppExist(Me.ShortNameText.Text) Then
             MessageBox.Show("A RemoteApp with the same name already exists.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Stop)
-        Else
-            SaveRemoteApp(Me.ShortNameText.Text.Trim, Me.FullNameText.Text, Me.PathText.Text, Me.PathText.Text, Me.CommandLineText.Text, Me.CommandLineOptionCombo.SelectedIndex, Me.IconPathText.Text, Val(IconIndexText.Text), Me.TSWAbox.SelectedIndex)
+        ElseIf TrySaveRemoteApp() Then
             Me.Close()
         End If
     End Sub

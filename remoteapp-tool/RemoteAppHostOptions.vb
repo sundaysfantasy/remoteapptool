@@ -105,8 +105,8 @@ Public Class RemoteAppHostOptions
         AcceptButton = saveButton
         Me.CancelButton = cancelButton
         AddHandler saveButton.Click, Sub(s, e)
-                                         SaveValues()
-                                         Close()
+                                         ' The window stays open when something could not be saved
+                                         If SaveValues() Then Close()
                                      End Sub
         AddHandler cancelButton.Click, Sub(s, e) Close()
 
@@ -282,12 +282,8 @@ Public Class RemoteAppHostOptions
         ResizeCards()
     End Sub
 
-    Private Sub SaveValues()
+    Private Function SaveValues() As Boolean
         Try
-            Using toolKey = Registry.LocalMachine.CreateSubKey(ToolKeyPath)
-                toolKey.SetValue("HostOptionsSaved", 1, RegistryValueKind.DWord)
-            End Using
-
             Using allowList = Registry.LocalMachine.CreateSubKey(AllowListKey)
                 allowList.SetValue("fDisabledAllowList", If(DisableAllowListToggle.Checked, 1, 0), RegistryValueKind.DWord)
             End Using
@@ -326,11 +322,25 @@ Public Class RemoteAppHostOptions
                     Next
                 End If
             End Using
-            If WrapperToggle.Checked <> WrapperWasOn Then SaveWrapper(WrapperToggle.Checked)
+
+            ' Marked as saved only after the settings were written
+            Using toolKey = Registry.LocalMachine.CreateSubKey(ToolKeyPath)
+                toolKey.SetValue("HostOptionsSaved", 1, RegistryValueKind.DWord)
+            End Using
         Catch ex As Exception
             MessageBox.Show("The host options could not be saved:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return False
         End Try
-    End Sub
+
+        Try
+            If WrapperToggle.Checked <> WrapperWasOn Then SaveWrapper(WrapperToggle.Checked)
+        Catch ex As Exception
+            MessageBox.Show("The settings were saved, but the RDP wrapper could not be switched:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            LoadWrapperState()
+            Return False
+        End Try
+        Return True
+    End Function
 
     Private Const ToolKeyPath As String = "SOFTWARE\RemoteApp Tool"
 

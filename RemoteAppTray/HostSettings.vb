@@ -48,6 +48,25 @@ Module HostSettings
         End Set
     End Property
 
+    ''' <summary>
+    ''' When RemoteApp Tray starts with Windows, the entry points to the copy running now.
+    ''' A newer version unpacked in another folder would otherwise leave Windows starting the old one.
+    ''' </summary>
+    Public Sub RefreshStartWithWindows()
+        Try
+            Dim expected = """" & Application.ExecutablePath & """"
+            Using key = Registry.CurrentUser.OpenSubKey(RunKeyPath, True)
+                If key Is Nothing Then Return
+                Dim current = TryCast(key.GetValue(RunValueName), String)
+                If current Is Nothing Then Return
+                If Not String.Equals(current, expected, StringComparison.OrdinalIgnoreCase) Then
+                    key.SetValue(RunValueName, expected, RegistryValueKind.String)
+                End If
+            End Using
+        Catch
+        End Try
+    End Sub
+
     ''' <summary>Keep the tray icon on the taskbar instead of the overflow menu (on by default).</summary>
     Public Property ShowOnTaskbar As Boolean
         Get

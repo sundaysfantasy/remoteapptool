@@ -44,6 +44,7 @@ Public Class TrayProgram
                     ' The closed copy owned the mutex; it now belongs to this one
                 End Try
             End If
+            RefreshStartWithWindows()
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
             Application.Run(New TrayProgram())

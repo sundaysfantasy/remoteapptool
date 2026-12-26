@@ -75,8 +75,9 @@ Public Class RemoteAppCreateClientConnection
         My.Settings.SavedSignRDP = False
         My.Settings.SavedSignedAndUnsigned = False
         My.Settings.SavedCertSelected = 0
-        My.Settings.SavedRDPOptions = FlattenArray(RDPOptionsWindow.RecommendedDefaultOptions)
-        additionalOptions = RDPOptionsWindow.RecommendedDefaultOptions
+        ' Empty = the recommended options, also those of later versions
+        My.Settings.SavedRDPOptions = ""
+        additionalOptions = RdpOptionsStore.Recommended()
     End Sub
 
     Sub SaveCCWindowSettings()
@@ -99,7 +100,13 @@ Public Class RemoteAppCreateClientConnection
         My.Settings.SavedSignRDP = CheckBoxSignRDPEnabled.Checked
         My.Settings.SavedSignedAndUnsigned = CheckBoxCreateSignedAndUnsigned.Checked
         My.Settings.SavedCertSelected = CertificateComboBox.SelectedIndex
-        My.Settings.SavedRDPOptions = FlattenArray(additionalOptions)
+        My.Settings.SavedRDPOptions = RdpOptionsStore.Serialize(additionalOptions)
+        ' Written now, not only when the program closes
+        Try
+            My.Settings.Save()
+        Catch ex As Exception
+            MessageBox.Show("The settings could not be saved:" & vbCrLf & vbCrLf & ex.Message, "RemoteApp Tool", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 
     Sub SetCCWindowSettings()
@@ -155,11 +162,7 @@ Public Class RemoteAppCreateClientConnection
             CertificateComboBox.Text = ""
         End If
 
-        If My.Settings.SavedRDPOptions <> "" Then
-            additionalOptions = UnflattenArray(My.Settings.SavedRDPOptions)
-        Else
-            additionalOptions = RDPOptionsWindow.RecommendedDefaultOptions
-        End If
+        additionalOptions = RdpOptionsStore.Parse(My.Settings.SavedRDPOptions)
 
     End Sub
 
@@ -435,58 +438,7 @@ Public Class RemoteAppCreateClientConnection
     End Sub
 
     Private Function ExportAdditionalOptionsRdpString()
-        Dim selectedIndicesList As New List(Of Integer)
-
-        Dim optionsString As String = ""
-        Dim optionsLength = additionalOptions.GetLength(0)
-        For row As Integer = 0 To optionsLength - 1
-            optionsString += additionalOptions(row, 1) & ":"
-            optionsString += additionalOptions(row, 2) & ":"
-            optionsString += additionalOptions(row, 3) & vbCrLf
-        Next
-
-        Return optionsString.Trim()
-    End Function
-
-    Shared Function FlattenArray(arr As String(,)) As String
-        ' Flatten the array to a CSV-like string
-        Dim csvLines As New List(Of String)
-
-        For i As Integer = 0 To arr.GetLength(0) - 1
-            Dim lineValues As New List(Of String)
-
-            For j As Integer = 0 To arr.GetLength(1) - 1
-                lineValues.Add(arr(i, j))
-            Next
-
-            csvLines.Add(String.Join("|", lineValues))
-        Next
-
-        Return String.Join(Environment.NewLine, csvLines)
-    End Function
-
-    Shared Function UnflattenArray(csv As String) As String(,)
-        ' Unflatten the CSV-like string to an array
-        Dim csvLines = csv.Split({Environment.NewLine}, StringSplitOptions.RemoveEmptyEntries)
-
-        If csvLines.Length = 0 Then
-            ' Handle the case when the array is empty
-            Return New String(,) {{}}
-        End If
-
-        Dim numRows = csvLines.Length
-        Dim numCols = csvLines(0).Split("|"c).Length
-        Dim arr(numRows - 1, numCols - 1) As String
-
-        For i As Integer = 0 To numRows - 1
-            Dim lineValues = csvLines(i).Split("|"c)
-
-            For j As Integer = 0 To numCols - 1
-                arr(i, j) = lineValues(j)
-            Next
-        Next
-
-        Return arr
+        Return RdpOptionsStore.ToRdpLines(additionalOptions)
     End Function
 
 End Class

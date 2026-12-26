@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{9A4E2C71-3B5D-4F86-A1C9-7E2D4B6F8A31}</ProjectGuid>
+    <OutputType>Exe</OutputType>
+    <StartupObject>RemoteApp_Tool.TestProgram</StartupObject>
+    <RootNamespace>RemoteApp_Tool</RootNamespace>
+    <AssemblyName>Tests</AssemblyName>
+    <MyType>Empty</MyType>
+    <VBRuntime>Embed</VBRuntime>
+    <TargetFrameworkVersion>v4.0</TargetFrameworkVersion>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionStrict>Off</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <DefineDebug>false</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+    <Optimize>true</Optimize>
+    <NoWarn>42016,41999,42017,42018,42019,42032,42036,42020,42021,42022</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+  </ItemGroup>
+  <ItemGroup>
+    <Import Include="Microsoft.VisualBasic" />
+    <Import Include="System" />
+    <Import Include="System.Collections.Generic" />
+    <Import Include="System.Linq" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Tests.vb" />
+    <Compile Include="..\remoteapp-tool\RdpOptionsStore.vb">
+      <Link>RdpOptionsStore.vb</Link>
+    </Compile>
+    <Compile Include="..\remoteapp-tool\AppSettingsFile.vb">
+      <Link>AppSettingsFile.vb</Link>
+    </Compile>
+    <Compile Include="..\remoteapp-tool\My Project\Settings.Designer.vb">
+      <Link>Settings.Designer.vb</Link>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RemoteAppLib\RemoteAppLib.vbproj">
+      <Project>{785B6808-B2FE-4C18-9D63-6DAB46482374}</Project>
+      <Name>RemoteAppLib</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.VisualBasic.targets" />
+</Project>

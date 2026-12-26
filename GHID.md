@@ -80,6 +80,8 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 3. Repeti pentru fiecare aplicatie.
 4. Copiezi fisierele `.rdp` pe host (folder partajat, stick, drag and drop in VMware).
 
+Setarile din fereastra Create Client Connection (adresa, optiunile RDP) se pastreaza cu butonul **Save**, in `%APPDATA%\RemoteApp Tool\settings.xml`. Fisierul nu depinde de folderul din care rulezi programul sau de versiune, deci raman si dupa ce dezarhivezi o versiune noua. La prima pornire a versiunii 6.5.3.0 sunt preluate setarile versiunii anterioare.
+
 ---
 
 ## 2. Pe host
@@ -115,9 +117,10 @@ De acum aplicatiile pornesc fara sa ceara parola.
 
 | Problema | Rezolvare |
 |---|---|
-| Tot cere parola | Verifica in tray ca parola e salvata pentru acelasi IP care e in `.rdp`. Daca `.rdp`-ul e facut cu o versiune mai veche: Create Client Connection > RDP options... > **Always ask for credentials** Off, apoi genereaza din nou `.rdp`-ul. |
+| Tot cere parola | Verifica in tray ca parola e salvata pentru acelasi IP care e in `.rdp`. Daca `.rdp`-ul e facut cu o versiune mai veche de 6.5.3.0, genereaza-l din nou: optiunile vechi implicite cereau parola la fiecare conectare. |
 | Clipboard-ul sau drive-urile nu merg | Tray > Settings > **Use the connection settings from the .rdp file** On. Daca in Host Options apare sectiunea **Device redirection policy**, porneste **Remove the redirection policy** > Save. |
 | O fereastra a aplicatiei (de exemplu un prompt) nu apare pe host | In VM, Host Options > **Show administrator prompts in remote apps** On. Daca aplicatia ramane blocata: inchide `mstsc.exe` din Task Manager pe host, apoi porneste aplicatia din nou. |
 | Bara de limba ramane pe ecran dupa ce inchizi aplicatia | In VM, Host Options > **Hide the language bar** On; apoi inchide `mstsc.exe` din Task Manager pe host o data. |
 | Aplicatiile remote se deconecteaza cand intri in consola VMware | E comportamentul fara wrapper; vezi 1.2. |
+| La pornirea Windows porneste o versiune veche de RemoteApp Tray | Porneste o data versiunea noua: de la 6.5.3.0, **Start with Windows** se muta singur pe copia pornita ultima. |
 | **File Explorer** din tray nu face nimic sau da eroare | In VM, Host Options > **RemoteApp Tray entries** On > Save. |

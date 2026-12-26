@@ -39,14 +39,7 @@ Public Class RDPOptionsWindow
 
     ' Recommended options used by "Recommended" and by the Reset button of the client connection window.
     ' Format: key, rdp name, type, value
-    Public RecommendedDefaultOptions As String(,) = {
-        {"disableremoteappcapscheck", "disableremoteappcapscheck", "i", "1"},
-        {"drivestoredirect", "drivestoredirect", "s", "*"},
-        {"redirectcomports", "redirectcomports", "i", "1"},
-        {"use_multimon", "use multimon", "i", "1"},
-        {"connection_type", "connection type", "i", "6"},
-        {"networkautodetect", "networkautodetect", "i", "0"}
-    }
+    Public RecommendedDefaultOptions As String(,) = RdpOptionsStore.Recommended()
 
     Private ReadOnly Options As New List(Of RdpOption)
     Private ReadOnly Values As New Dictionary(Of String, String)
