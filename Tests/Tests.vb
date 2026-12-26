@@ -2,6 +2,10 @@ Imports System.IO
 Imports Microsoft.Win32
 Imports RemoteAppLib
 
+' Same company as RemoteApp Tool, so the user.config path of .NET can be compared
+<Assembly: Reflection.AssemblyCompany("kimmknight, MrBrianGale, wk6768, danielb7390")>
+<Assembly: Reflection.AssemblyVersion("1.2.3.4")>
+
 ''' <summary>
 ''' Tests of the parts of RemoteApp Tool that have no window. Run Tests.exe;
 ''' exit code 0 = all passed. The registry tests write only under
@@ -41,6 +45,7 @@ Module TestProgram
         Group("Settings file", AddressOf SettingsFileTests)
         Group("Settings provider", AddressOf SettingsProviderTests)
         Group("Icon value", AddressOf IconValueTests)
+        If Environment.OSVersion.Platform = PlatformID.Win32NT Then Group("user.config path of .NET", AddressOf UserConfigPathTests)
         If Array.IndexOf(args, "--skip-registry") >= 0 Then
             Console.WriteLine("== Registry: skipped")
         Else
@@ -313,6 +318,25 @@ Module TestProgram
     End Sub
 
 #End Region
+
+    ''' <summary>
+    ''' Where the .NET Framework itself keeps user.config for this exe. The import of
+    ''' earlier settings relies on: LocalAppData\(company)\(exe name...)\(version)\user.config.
+    ''' </summary>
+    Private Sub UserConfigPathTests()
+        Dim fileName = Configuration.ConfigurationManager.OpenExeConfiguration(Configuration.ConfigurationUserLevel.PerUserRoamingAndLocal).FilePath
+        Console.WriteLine("   " & fileName)
+        Dim local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData).TrimEnd("\"c)
+        Check(fileName.StartsWith(local & "\", StringComparison.OrdinalIgnoreCase), "user.config is under LocalAppData")
+        Dim parts = fileName.Substring(local.Length + 1).Split("\"c)
+        CheckEqual("4", parts.Length.ToString(), "company, program, version, file")
+        If parts.Length = 4 Then
+            Check(parts(0).StartsWith("kimmknight", StringComparison.Ordinal), "first folder comes from the company: " & parts(0))
+            Check(parts(1).StartsWith("Tests", StringComparison.Ordinal), "second folder starts with the exe name: " & parts(1))
+            CheckEqual("1.2.3.4", parts(2), "third folder is the version")
+            CheckEqual("user.config", parts(3), "file name")
+        End If
+    End Sub
 
 #Region "Registry"
 
