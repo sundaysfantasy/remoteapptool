@@ -49,12 +49,19 @@ Module TestProgram
         Group("Host rules", AddressOf HostRulesTests)
         Group("Host health", AddressOf HostHealthTests)
         Group("Guest report", AddressOf GuestDataTests)
+        Group("Tray .rdp builder", AddressOf RdpBuilderTests)
         If Environment.OSVersion.Platform = PlatformID.Win32NT Then Group("user.config path of .NET", AddressOf UserConfigPathTests)
         If Array.IndexOf(args, "--skip-registry") >= 0 Then
             Console.WriteLine("== .rdp file, Registry: skipped")
         Else
             Group(".rdp file", AddressOf RdpFileTests)
             Group("Registry", AddressOf RegistryTests)
+        End If
+        If Array.IndexOf(args, "--system-changes") >= 0 Then Group("Host system", AddressOf HostSystemTests)
+        Dim guestIndex = Array.IndexOf(args, "--guest-report")
+        If guestIndex >= 0 AndAlso guestIndex + 1 < args.Length Then
+            Dim guestFolder = args(guestIndex + 1)
+            Group("Guest program", Sub() GuestReportFileTests(guestFolder))
         End If
         Console.WriteLine(Passed & " passed, " & Failed & " failed")
         Return If(Failed = 0, 0, 1)
@@ -481,6 +488,137 @@ Module TestProgram
         Dim bad As New GuestState With {.HostOptionsLevel = "0", .RemoteAppLimitMs = "30000", .WrapperActive = "0", .ToolVersion = "6.6.2.0"}
         CheckEqual("4", GuestData.StateProblems(bad, "6.7.0.0").Count.ToString(), "never saved, limit set, wrapper off, older version")
         CheckEqual("0", GuestData.StateProblems(New GuestState With {.ToolVersion = "6.8.0.0"}, "6.7.0.0").Count.ToString(), "a newer tool in the VM is fine")
+    End Sub
+
+    Private Function CountOf(lines As List(Of String), propertyName As String) As Integer
+        Return lines.Where(Function(x) x.ToLowerInvariant().StartsWith(propertyName.ToLowerInvariant() & ":")).Count()
+    End Function
+
+    Private Sub RdpBuilderTests()
+        Dim host As String = Nothing
+        Dim port As Integer
+        RdpBuilder.SplitAddress(" VM11P ", host, port)
+        CheckEqual("VM11P|3389", host & "|" & port, "address without a port")
+        RdpBuilder.SplitAddress("192.168.29.130:3390", host, port)
+        CheckEqual("192.168.29.130|3390", host & "|" & port, "address with a port")
+        RdpBuilder.SplitAddress("vm:abc", host, port)
+        CheckEqual("vm:abc|3389", host & "|" & port, "text after the colon that is not a port")
+        RdpBuilder.SplitAddress("fe80::1", host, port)
+        CheckEqual("fe80::1|3389", host & "|" & port, "an IPv6 address is taken whole")
+        RdpBuilder.SplitAddress(Nothing, host, port)
+        CheckEqual("|3389", host & "|" & port, "no address")
+
+        Dim options = RdpOptionsStore.Recommended()
+        Dim app As New GuestApp With {.Name = "TIA Portal V20", .Path = "C:\Program Files\Siemens\Automation\Portal V20\Bin\Siemens.Automation.Portal.exe",
+                                      .Arguments = " /x ", .WorkingDirectory = "C:\Program Files\Siemens"}
+        Dim lines = RdpBuilder.AppLines("vm11p", 3389, app, options)
+        Dim names As New List(Of String)
+        For Each line In lines
+            Dim name = PropertyName(line)
+            Check(Not names.Contains(name), "tray .rdp: property written once: " & line)
+            names.Add(name)
+        Next
+        For Each expected In New String() {"full address:s:vm11p", "alternate shell:s:rdpinit.exe", "remoteapplicationmode:i:1",
+                                           "remoteapplicationprogram:s:C:\Program Files\Siemens\Automation\Portal V20\Bin\Siemens.Automation.Portal.exe",
+                                           "remoteapplicationname:s:TIA Portal V20", "remoteapplicationcmdline:s:/x",
+                                           "shell working directory:s:C:\Program Files\Siemens", "connection type:i:6",
+                                           "drivestoredirect:s:*", "redirectclipboard:i:1", "disableremoteappcapscheck:i:1"}
+            Check(lines.Contains(expected), "tray .rdp has " & expected)
+        Next
+        CheckEqual("0", CountOf(lines, "server port").ToString(), "default port is not written")
+        CheckEqual("1", CountOf(RdpBuilder.AppLines("vm", 3390, app, options), "server port").ToString(), "another port is written")
+        Check(RdpBuilder.AppLines("vm", 3390, app, options).Contains("server port:i:3390"), "port value")
+
+        ' A program without arguments or folder; no options at all
+        Dim plain = RdpBuilder.AppLines("vm", 3389, New GuestApp With {.Name = "Calc", .Path = "C:\Windows\System32\calc.exe"}, RdpOptionsStore.Parse(RdpOptionsStore.NoneMarker))
+        CheckEqual("0", CountOf(plain, "remoteapplicationcmdline").ToString(), "no arguments line without arguments")
+        CheckEqual("0", CountOf(plain, "shell working directory").ToString(), "no folder line without a folder")
+        Check(plain.Contains("disableremoteappcapscheck:i:1"), "the capability check is skipped even without options")
+        Check(plain.Contains("redirectclipboard:i:1"), "the always written options are there")
+
+        ' A working directory set in the options of the VM wins over the one of the shortcut
+        Dim withFolder = RdpBuilder.AppLines("vm", 3389, app, RdpOptionsStore.Parse("x|shell working directory|s|D:\Work"))
+        CheckEqual("1", CountOf(withFolder, "shell working directory").ToString(), "one working directory")
+        Check(withFolder.Contains("shell working directory:s:D:\Work"), "the working directory of the options is kept")
+
+        ' The connection that starts RemoteApp Guest
+        Dim base As New List(Of String) From {"full address:s:vm", "alternate shell:s:rdpinit.exe", "drivestoredirect:s:", "remoteapplicationprogram:s:||TIA",
+                                              "remoteapplicationname:s:TIA", "remoteapplicationcmdline:s:old", "prompt for credentials:i:0"}
+        Dim guest = RdpBuilder.GuestLines(base, "inventory", "\\tsclient\C\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1")
+        Check(guest.Contains("remoteapplicationprogram:s:||RemoteAppToolGuest"), "guest: published name")
+        Check(guest.Contains("remoteapplicationcmdline:s:inventory ""\\tsclient\C\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1"""), "guest: command and quoted folder")
+        Check(guest.Contains("drivestoredirect:s:*"), "guest: drives are redirected")
+        CheckEqual("1", CountOf(guest, "drivestoredirect").ToString(), "guest: one drives line")
+        CheckEqual("1", CountOf(guest, "remoteapplicationprogram").ToString(), "guest: one program line")
+        CheckEqual("1", CountOf(guest, "remoteapplicationcmdline").ToString(), "guest: one arguments line")
+        Check(guest.Contains("prompt for credentials:i:0"), "guest: the other lines are kept")
+        CheckEqual("7", base.Count.ToString(), "guest: the lines given are not changed")
+    End Sub
+
+    ''' <summary>
+    ''' The parts of the Host Options health check that talk to Windows, run for real. They change
+    ''' the power plan, the recovery of the Remote Desktop service, the Windows Update target and
+    ''' the Microsoft Defender exclusions of the computer, so they run only with --system-changes
+    ''' (the build server, which is thrown away after the run).
+    ''' </summary>
+    Private Sub HostSystemTests()
+        Dim standby, hibernate As Integer
+        HostSystem.ReadSleep(standby, hibernate)
+        Console.WriteLine("   sleep before: standby=" & standby & " hibernate=" & hibernate)
+        Check(standby >= 0 AndAlso hibernate >= 0, "the power plan can be read")
+        HostSystem.NeverSleep()
+        HostSystem.ReadSleep(standby, hibernate)
+        CheckEqual("0|0", standby & "|" & hibernate, "after the fix the computer never sleeps or hibernates")
+        CheckEqual("Ok", HostHealth.Sleep(standby, hibernate).State.ToString(), "sleep row is OK after the fix")
+
+        Console.WriteLine("   service recovery before: " & HostHealth.RestartsOnFailure(HostSystem.ReadFailureActions()))
+        HostSystem.SetServiceRecovery()
+        Check(HostHealth.RestartsOnFailure(HostSystem.ReadFailureActions()), "after the fix the Remote Desktop service restarts on failure")
+
+        Dim version = HostSystem.ReadWindowsVersion()
+        Console.WriteLine("   Windows: " & version.Product & " " & version.DisplayVersion & " server=" & version.IsServer & " target=" & version.TargetEnabled & " " & version.TargetVersion)
+        Check(version.DisplayVersion <> "", "the Windows version can be read")
+        HostSystem.PinWindowsVersion(version)
+        Dim pinned = HostSystem.ReadWindowsVersion()
+        Check(pinned.TargetEnabled AndAlso pinned.TargetVersion = version.DisplayVersion, "the Windows version is kept after the fix")
+        HostSystem.UnpinWindowsVersion()
+        Check(Not HostSystem.ReadWindowsVersion().TargetEnabled, "the Windows version is released again")
+
+        Dim slow = HostSystem.ReadSlowChecks()
+        Console.WriteLine("   adapters with power saving: " & slow.PowerSavingAdapters & "; Defender exclusions readable: " & (slow.DefenderExclusions IsNot Nothing))
+        Check(slow.PowerSavingAdapters >= 0, "the power setting of the network adapters can be read")
+        HostSystem.DisableNetworkPowerSaving()
+        Dim after = HostSystem.ReadSlowChecks()
+        Console.WriteLine("   adapters with power saving after the fix: " & after.PowerSavingAdapters)
+        If slow.DefenderExclusions IsNot Nothing Then
+            Dim folder = "C:\RemoteApp Tool Test Folder"
+            HostSystem.AddDefenderExclusion(folder)
+            Dim exclusions = HostSystem.ReadSlowChecks().DefenderExclusions
+            CheckEqual("Ok", HostHealth.DefenderExclusion(folder, exclusions).State.ToString(), "a folder added to the Microsoft Defender exclusions is found there")
+        End If
+
+        Dim program = HostSystem.RunHidden(IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c echo hello & exit 3")
+        CheckEqual("3|hello", program.ExitCode & "|" & program.Output.Trim(), "a hidden program returns its exit code and its text")
+    End Sub
+
+    ''' <summary>A report written by RemoteApp Guest itself (run with selftest on Windows) can be read and is plausible.</summary>
+    Private Sub GuestReportFileTests(folder As String)
+        Dim report = GuestData.Load(Path.Combine(folder, GuestData.ReportFileName))
+        Console.WriteLine("   machine=" & report.State.MachineName & " version=" & report.State.ToolVersion & " wrapper=" & report.State.WrapperActive &
+                          " level=" & report.State.HostOptionsLevel & " limit=" & report.State.RemoteAppLimitMs & " apps=" & report.Apps.Count & " windows=" & report.Windows.Count)
+        Check(report.State.MachineName <> "", "guest: machine name")
+        Check(report.State.ToolVersion <> "", "guest: version")
+        Check(report.State.WrapperActive = "0" OrElse report.State.WrapperActive = "1", "guest: the wrapper state was read")
+        CheckEqual("0", report.State.HostOptionsLevel, "guest: Host Options never saved on this computer")
+        CheckEqual("-1", report.State.RemoteAppLimitMs, "guest: no RemoteApp limit on this computer")
+        Check(report.Apps.Count > 0, "guest: programs found in the Start Menu")
+        Dim withIcon = 0
+        For Each app In report.Apps
+            Check(app.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) AndAlso File.Exists(app.Path), "guest: " & app.Name & " points to an existing program")
+            If app.IconFile <> "" AndAlso File.Exists(Path.Combine(folder, app.IconFile)) Then withIcon += 1
+        Next
+        Console.WriteLine("   first programs: " & String.Join("; ", report.Apps.Take(6).Select(Function(a) a.Name).ToArray()))
+        Check(withIcon > 0, "guest: icons were written (" & withIcon & " of " & report.Apps.Count & ")")
     End Sub
 
 #Region "Settings file"

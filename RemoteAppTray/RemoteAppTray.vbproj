@@ -44,6 +44,8 @@
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
   </ItemGroup>
   <ItemGroup>
     <Import Include="Microsoft.VisualBasic" />
@@ -59,7 +61,25 @@
     <Compile Include="..\remoteapp-tool\ModernUi.vb">
       <Link>ModernUi.vb</Link>
     </Compile>
+    <Compile Include="..\remoteapp-tool\RdpOptionsStore.vb">
+      <Link>RdpOptionsStore.vb</Link>
+    </Compile>
+    <Compile Include="..\remoteapp-tool\RDPOptionsWindow.vb">
+      <Link>RDPOptionsWindow.vb</Link>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="..\RemoteAppGuest\GuestData.vb">
+      <Link>GuestData.vb</Link>
+    </Compile>
     <Compile Include="AssemblyInfo.vb" />
+    <Compile Include="GuestRunner.vb">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="RdpBuilder.vb" />
+    <Compile Include="VmStore.vb" />
+    <Compile Include="VmWindows.vb">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="CredentialStore.vb" />
     <Compile Include="CredentialsWindow.vb">
       <SubType>Form</SubType>

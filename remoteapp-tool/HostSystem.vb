@@ -185,7 +185,8 @@ Module HostSystem
     End Sub
 
     Public Sub DisableNetworkPowerSaving()
-        Dim script = "$ErrorActionPreference='Stop'; Get-NetAdapter -Physical | Where-Object { $_.Status -ne 'Disabled' } | Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled"
+        ' An adapter that does not support the setting is skipped; the check after it shows what is left
+        Dim script = "Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' } | Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled -ErrorAction SilentlyContinue; exit 0"
         ThrowIfFailed(RunPowerShell(script), "Changing the network adapter power setting")
     End Sub
 

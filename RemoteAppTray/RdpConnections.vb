@@ -7,6 +7,7 @@ Public Class RdpApp
     Public Host As String
     Public UserName As String
     Public AlwaysPrompts As Boolean
+    Public Port As Integer = RdpBuilder.DefaultPort
 End Class
 
 ''' <summary>
@@ -25,10 +26,12 @@ Module RdpConnections
         End Get
     End Property
 
+    ''' <summary>The address without its port, lower case: the name a VM is known by.</summary>
     Public Function NormalizeHost(address As String) As String
-        Dim h = address.Trim().ToLowerInvariant()
-        If h.EndsWith(":3389") Then h = h.Substring(0, h.Length - 5)
-        Return h
+        Dim host As String = Nothing
+        Dim port As Integer
+        RdpBuilder.SplitAddress(address, host, port)
+        Return host.ToLowerInvariant()
     End Function
 
     Private Function ReadRdpLines(filePath As String) As String()
@@ -63,6 +66,11 @@ Module RdpConnections
             .AlwaysPrompts = (RdpValue(lines, "prompt for credentials") = "1")
         }
         If String.IsNullOrEmpty(app.Name) Then app.Name = Path.GetFileNameWithoutExtension(filePath)
+        ' The port is in the address ("vm:3390") or on its own line
+        Dim hostPart As String = Nothing
+        RdpBuilder.SplitAddress(address, hostPart, app.Port)
+        Dim portLine As Integer
+        If Integer.TryParse(RdpValue(lines, "server port"), portLine) AndAlso portLine > 0 Then app.Port = portLine
         Return app
     End Function
 
@@ -75,7 +83,12 @@ Module RdpConnections
         LoadAppsError = ""
         Try
             Directory.CreateDirectory(folder)
-            For Each f In Directory.GetFiles(folder, "*.rdp")
+            ' Files put there by hand, and one folder per VM with the files written by RemoteApp Tray
+            Dim files As New List(Of String)(Directory.GetFiles(folder, "*.rdp"))
+            For Each child In Directory.GetDirectories(folder)
+                files.AddRange(Directory.GetFiles(child, "*.rdp"))
+            Next
+            For Each f In files
                 Dim app = ReadApp(f)
                 If app IsNot Nothing Then result.Add(app)
             Next
@@ -101,7 +114,12 @@ Module RdpConnections
     ''' </summary>
     Private Function BaseLines(host As String, template As RdpApp) As List(Of String)
         Dim lines As New List(Of String)
-        If template IsNot Nothing Then
+        If template Is Nothing Then
+            ' A VM added in RemoteApp Tray: its own port and options
+            Dim vm = VmStore.FindOrDefault(host)
+            lines = RdpBuilder.BaseLines(vm.Host, vm.Port, RdpOptionsStore.Parse(vm.Options))
+            lines.RemoveAll(Function(x) x.ToLowerInvariant().StartsWith("prompt for credentials:"))
+        Else
             For Each line In ReadRdpLines(template.FilePath)
                 Dim l = line.Trim().ToLowerInvariant()
                 If l = "" OrElse l.StartsWith("remoteapplication") OrElse l.StartsWith("signature:") OrElse l.StartsWith("signscope:") _
@@ -136,6 +154,71 @@ Module RdpConnections
         If Not lines.Any(Function(x) x.ToLowerInvariant().StartsWith("disableremoteappcapscheck:")) Then lines.Add("disableremoteappcapscheck:i:1")
         StartRdp(TempRdpPath("Close session", host), lines)
     End Sub
+
+    ''' <summary>
+    ''' The .rdp file used as the pattern for File Explorer, Full desktop, Close session and
+    ''' RemoteApp Guest: none for a VM added in RemoteApp Tray (its stored options are used),
+    ''' otherwise the first .rdp file of that VM.
+    ''' </summary>
+    Public Function TemplateFor(host As String, apps As IEnumerable(Of RdpApp)) As RdpApp
+        If VmStore.Find(host) IsNot Nothing Then Return Nothing
+        Return apps.FirstOrDefault(Function(a) a.Host = host)
+    End Function
+
+    ''' <summary>Starts RemoteApp Guest in the VM; it writes its report into the given folder of this computer.</summary>
+    Public Sub LaunchGuest(host As String, template As RdpApp, command As String, tsClientFolder As String)
+        StartRdp(TempRdpPath("Guest", host), RdpBuilder.GuestLines(BaseLines(host, template), command, tsClientFolder))
+    End Sub
+
+    ''' <summary>Writes the .rdp file of a program of the VM, with its icon next to it. Returns the path.</summary>
+    Public Function WriteAppFile(vm As VmInfo, app As GuestApp, iconSourceFolder As String) As String
+        Dim folder = VmStore.VmFolder(vm.Host)
+        Directory.CreateDirectory(folder)
+        Dim baseName = Path.Combine(folder, GuestData.SafeFileName(app.Name))
+        Dim lines = RdpBuilder.AppLines(vm.Host, vm.Port, app, RdpOptionsStore.Parse(vm.Options))
+        IO.File.WriteAllLines(baseName & ".rdp", lines.ToArray(), Text.Encoding.Unicode)
+        Try
+            If app.IconFile <> "" AndAlso iconSourceFolder IsNot Nothing Then
+                Dim source = Path.Combine(iconSourceFolder, app.IconFile)
+                If IO.File.Exists(source) AndAlso Not String.Equals(source, baseName & ".png", StringComparison.OrdinalIgnoreCase) Then IO.File.Copy(source, baseName & ".png", True)
+            End If
+        Catch
+        End Try
+        Return baseName & ".rdp"
+    End Function
+
+    Private ReadOnly IconCache As New Dictionary(Of String, Image)(StringComparer.OrdinalIgnoreCase)
+
+    ''' <summary>The picture next to an .rdp file (same name, .png or .ico); Nothing when there is none.</summary>
+    Public Function AppImage(rdpFile As String) As Image
+        Try
+            Dim baseName = Path.Combine(Path.GetDirectoryName(rdpFile), Path.GetFileNameWithoutExtension(rdpFile))
+            For Each extension In New String() {".png", ".ico"}
+                Dim file = baseName & extension
+                If Not IO.File.Exists(file) Then Continue For
+                Dim key = file & "|" & IO.File.GetLastWriteTimeUtc(file).Ticks
+                Dim cached As Image = Nothing
+                If IconCache.TryGetValue(key, cached) Then Return cached
+                Dim picture As Image
+                If extension = ".ico" Then
+                    Using icon As New Icon(file, 32, 32)
+                        picture = icon.ToBitmap()
+                    End Using
+                Else
+                    ' Read through memory, so the file is not kept open
+                    Using stream As New MemoryStream(IO.File.ReadAllBytes(file))
+                        Using loaded = Image.FromStream(stream)
+                            picture = New Bitmap(loaded)
+                        End Using
+                    End Using
+                End If
+                IconCache(key) = picture
+                Return picture
+            Next
+        Catch
+        End Try
+        Return Nothing
+    End Function
 
     ''' <summary>Full desktop of the VM, full screen.</summary>
     Public Sub LaunchDesktop(host As String, template As RdpApp)

@@ -41,7 +41,15 @@ jobs:
         run: |
           msbuild "Tests/Tests.vbproj" /p:Configuration=Release /p:FrameworkPathOverride="$env:FWREFS" /nologo /v:minimal
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & "Tests/bin/Release/Tests.exe"
+          # RemoteApp Guest run for real on this computer, then its report checked by the tests.
+          # --system-changes also runs the fixes of the health check; this computer is discarded after the run.
+          $guestOut = Join-Path $env:RUNNER_TEMP "guest-report"
+          New-Item -ItemType Directory -Force -Path $guestOut | Out-Null
+          $guest = Start-Process -FilePath "remoteapp-tool/bin/Release/RemoteApp Guest.exe" -ArgumentList "selftest", "`"$guestOut`"" -Wait -PassThru
+          Write-Host "RemoteApp Guest exit code: $($guest.ExitCode)"
+          if (Test-Path "$guestOut/error.txt") { Get-Content "$guestOut/error.txt" }
+          if ($guest.ExitCode -ne 0) { exit 1 }
+          & "Tests/bin/Release/Tests.exe" --system-changes --guest-report "$guestOut"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Package

@@ -17,7 +17,10 @@ Module GuestProgram
         Try
             Dim command = If(args.Length > 0, args(0).ToLowerInvariant(), "")
             folder = If(args.Length > 1, args(1), "")
-            If Not GuestData.IsExchangeFolder(folder) Then Return 2
+            ' selftest: the same as inventory, into any folder; used by the automated tests
+            Dim selfTest = (command = "selftest")
+            If selfTest Then command = "inventory"
+            If Not selfTest AndAlso Not GuestData.IsExchangeFolder(folder) Then Return 2
             If Not Directory.Exists(folder) Then Return 3
 
             Dim report As New GuestReport
@@ -35,7 +38,7 @@ Module GuestProgram
             Return 0
         Catch ex As Exception
             Try
-                If GuestData.IsExchangeFolder(folder) Then File.WriteAllText(Path.Combine(folder, GuestData.ErrorFileName), ex.Message)
+                If Not String.IsNullOrEmpty(folder) AndAlso Directory.Exists(folder) Then File.WriteAllText(Path.Combine(folder, GuestData.ErrorFileName), ex.ToString())
             Catch
             End Try
             Return 1

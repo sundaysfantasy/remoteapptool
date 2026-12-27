@@ -45,7 +45,7 @@ Public Class CredentialsWindow
         AddHandler saveButton.Click, Sub(s, e) SaveCredentials()
         AddHandler cancelButton.Click, Sub(s, e) Close()
         AddHandler removeButton.Click, Sub(s, e)
-                                           Delete(HostName)
+                                           CredentialStore.Delete(HostName)
                                            Close()
                                        End Sub
 
@@ -60,7 +60,7 @@ Public Class CredentialsWindow
             Return
         End If
         Try
-            Save(HostName, UserBox.Text.Trim(), PasswordBox.Text)
+            CredentialStore.Save(HostName, UserBox.Text.Trim(), PasswordBox.Text)
             Close()
         Catch ex As Exception
             MessageBox.Show("The credentials could not be saved:" & vbCrLf & ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error)
