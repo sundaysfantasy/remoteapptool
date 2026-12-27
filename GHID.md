@@ -79,6 +79,7 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 | Use RDP Wrapper | On (daca e instalat) | consola si aplicatiile remote au sesiuni separate |
 | Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
 | Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
+| Use the graphics adapter in remote sessions | On | aplicatiile remote deseneaza pe placa grafica a VM-ului (in VMware: Settings > Display > Accelerate 3D graphics); se aplica sesiunilor noi |
 | Up to 60 frames per second | dupa preferinta | ridica limita de la 30 la 60 de cadre pe secunda in sesiunile remote; se aplica dupa repornirea VM-ului |
 
 Daca ai salvat Host Options cu o versiune mai veche de 6.6.0.1, la deschidere fereastra arata deja valorile noi la limitele de timp si la One session per user, cu o nota sus; se scriu cand apesi **Save**.

@@ -63,6 +63,7 @@ Public Class RemoteAppHostOptions
     Private DisconnectedCombo As ComboBox
     Private RemoteAppLogoffCombo As ComboBox
     Private FrameRateToggle As CheckBox
+    Private HardwareGraphicsToggle As CheckBox
     Private FrameRateWasOn As Boolean
     Private PendingLabel As Label
     Private PreviousServiceDll As String = ""
@@ -177,6 +178,8 @@ Public Class RemoteAppHostOptions
 
         ' Remote app windows
         CardFlow.Controls.Add(MakeSectionHeader("Remote app windows"))
+        HardwareGraphicsToggle = MakeToggle()
+        CardFlow.Controls.Add(MakeSettingCard("Use the graphics adapter in remote sessions", "Remote sessions draw with the graphics adapter of this computer instead of the Microsoft Basic Render Driver (policy 'Use hardware graphics adapters for all Remote Desktop Services sessions'). In a virtual machine it needs 3D acceleration turned on. Applies to new sessions.", HardwareGraphicsToggle))
         FrameRateToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Up to 60 frames per second", "Raises the frame rate limit of remote sessions from 30 to 60 (DWMFRAMEINTERVAL). Applies after this computer restarts.", FrameRateToggle))
         UacToggle = MakeToggle()
@@ -271,6 +274,7 @@ Public Class RemoteAppHostOptions
         SetTimeout(RemoteAppLogoffCombo, readPolicy("RemoteAppLogoffTimeLimit"))
         SetTimeout(IdleCombo, readPolicy("MaxIdleTime"))
         LogoffToggle.Checked = readPolicy("fResetBroken") = 1
+        HardwareGraphicsToggle.Checked = readPolicy("bEnumerateHWBeforeSW") = 1
 
         ' Log off entry
         Using appKey = Registry.LocalMachine.OpenSubKey(AllowListKey & "\Applications\" & ExplorerAppName, False)
@@ -366,6 +370,7 @@ Public Class RemoteAppHostOptions
                 writePolicy("RemoteAppLogoffTimeLimit", GetTimeout(RemoteAppLogoffCombo))
                 writePolicy("MaxIdleTime", GetTimeout(IdleCombo))
                 writePolicy("fResetBroken", If(LogoffToggle.Checked, 1, -1))
+                writePolicy("bEnumerateHWBeforeSW", If(HardwareGraphicsToggle.Checked, 1, -1))
 
                 If ClearPolicyToggle.Checked Then
                     For r = 0 To RedirectionPolicies.GetLength(0) - 1
@@ -426,6 +431,7 @@ Public Class RemoteAppHostOptions
         SingleSessionToggle.Checked = HostRules.OneSessionRecommended(WrapperToggle.Checked)
         UacToggle.Checked = True
         HideLangBarToggle.Checked = True
+        HardwareGraphicsToggle.Checked = True
     End Sub
 
     ''' <summary>True once Host Options has been saved on this computer.</summary>

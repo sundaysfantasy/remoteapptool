@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.6.1.0:
+New in 6.6.2.0:
+- Host Options: new "Use the graphics adapter in remote sessions" (policy bEnumerateHWBeforeSW), on in the recommended settings. Remote sessions then draw with the graphics adapter instead of the Microsoft Basic Render Driver. On a computer where Host Options was already saved it is shown as it is set there; turn it on and save.
+
+6.6.1.0:
 - MSI installer: the shortcut tag is left out when its box is not ticked.
 - Create Client Connection: an icon index outside the icons of the file no longer stops the creation; the first icon is used.
 - RemoteApp Tray: names with "&" are shown correctly in the menu; an apps folder that cannot be read is reported as such instead of "No .rdp files".
