@@ -115,6 +115,13 @@ Module VmStatus
         End SyncLock
     End Function
 
+    ''' <summary>Drops what is known about the VM, for example after its credentials were changed.</summary>
+    Public Sub Forget(host As String)
+        SyncLock Gate
+            Guests.Remove(host)
+        End SyncLock
+    End Sub
+
     ''' <summary>Keeps an answer obtained outside the regular check, so the menu shows it at once.</summary>
     Public Sub Remember(host As String, answer As GuestAnswer)
         SyncLock Gate
@@ -136,8 +143,15 @@ Module VmStatus
                                                            online = True
                                                            client.Close()
                                                        End If
-                                                       ' A VM that is up is also asked for its state
-                                                       If online Then answer = GuestClient.Ask(host, GuestData.CommandState, 4000)
+                                                       ' A VM that is up is also asked for its state. Not again after it refused the
+                                                       ' saved user and password: repeated failed sign-ins can lock the account in the VM
+                                                       Dim last = Guest(host)
+                                                       If last IsNot Nothing AndAlso last.Problem = GuestProblem.Refused Then
+                                                           ' Kept also while the VM is off, so it is not tried again each time it comes back
+                                                           answer = last
+                                                       ElseIf online Then
+                                                           answer = GuestClient.Ask(host, GuestData.CommandState, 4000)
+                                                       End If
                                                    Catch
                                                    End Try
                                                    SyncLock Gate

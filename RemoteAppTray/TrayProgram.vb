@@ -408,6 +408,9 @@ Public Class TrayProgram
         Using w As New CredentialsWindow(host, user)
             w.ShowDialog()
         End Using
+        ' The VM is asked again with what is saved now
+        VmStatus.Forget(host)
+        RefreshStatus()
     End Sub
 
     Private Sub ShowSettings()
