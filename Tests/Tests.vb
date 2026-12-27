@@ -47,6 +47,8 @@ Module TestProgram
         Group("Settings provider", AddressOf SettingsProviderTests)
         Group("Icon value", AddressOf IconValueTests)
         Group("Host rules", AddressOf HostRulesTests)
+        Group("Host health", AddressOf HostHealthTests)
+        Group("Guest report", AddressOf GuestDataTests)
         If Environment.OSVersion.Platform = PlatformID.Win32NT Then Group("user.config path of .NET", AddressOf UserConfigPathTests)
         If Array.IndexOf(args, "--skip-registry") >= 0 Then
             Console.WriteLine("== .rdp file, Registry: skipped")
@@ -329,6 +331,156 @@ Module TestProgram
         CheckEqual("Failed", result.Outcome.ToString(), "stop failed")
         CheckEqual(Original, s.Dll, "the DLL is not changed when the service does not stop")
         Check(s.Running.Contains("UmRdpService"), "the sibling is started again")
+    End Sub
+
+    Private Function FailureActions(count As Integer, firstType As Integer) As Byte()
+        Dim bytes(20 + 8 * Math.Max(count, 1) - 1) As Byte
+        BitConverter.GetBytes(86400).CopyTo(bytes, 0)
+        BitConverter.GetBytes(count).CopyTo(bytes, 12)
+        BitConverter.GetBytes(20).CopyTo(bytes, 16)
+        BitConverter.GetBytes(firstType).CopyTo(bytes, 20)
+        BitConverter.GetBytes(5000).CopyTo(bytes, 24)
+        Return bytes
+    End Function
+
+    Private Sub CheckState(expected As HostHealth.HealthState, result As HostHealth.HealthResult, what As String)
+        CheckEqual(expected.ToString(), result.State.ToString(), what)
+        Check(result.Detail <> "", what & ": has a text")
+    End Sub
+
+    Private Sub HostHealthTests()
+        Dim ok = HostHealth.HealthState.Ok, attention = HostHealth.HealthState.Attention, info = HostHealth.HealthState.Info
+        Const Guest As String = "C:\Tools\RemoteApp Guest.exe"
+
+        CheckState(ok, HostHealth.RemoteDesktop(0), "Remote Desktop allowed")
+        CheckState(attention, HostHealth.RemoteDesktop(1), "Remote Desktop denied")
+        CheckState(attention, HostHealth.RemoteDesktop(-1), "Remote Desktop value missing counts as denied")
+
+        CheckState(ok, HostHealth.TrayEntries(True, True, True, Guest, "c:\tools\remoteapp guest.exe", True), "all tray entries present")
+        CheckState(attention, HostHealth.TrayEntries(False, True, True, Guest, Guest, True), "allow any program off")
+        CheckState(attention, HostHealth.TrayEntries(True, False, True, Guest, Guest, True), "File Explorer entry missing")
+        CheckState(attention, HostHealth.TrayEntries(True, True, False, Guest, Guest, True), "Close session entry missing")
+        CheckState(attention, HostHealth.TrayEntries(True, True, True, "", Guest, True), "guest entry missing")
+        CheckState(attention, HostHealth.TrayEntries(True, True, True, "D:\Old\RemoteApp Guest.exe", Guest, True), "guest entry of another folder")
+        Check(HostHealth.TrayEntries(True, True, True, "", Guest, False).Detail.Contains("unpack"), "missing guest program is named as the cause")
+
+        CheckState(ok, HostHealth.Wrapper(True, True, "10.0.26100.1"), "wrapper active")
+        CheckState(info, HostHealth.Wrapper(True, False, ""), "wrapper installed, off")
+        CheckState(info, HostHealth.Wrapper(False, False, ""), "wrapper not installed")
+
+        CheckState(ok, HostHealth.OneSession(True, False), "wrapper on, one session off")
+        CheckState(ok, HostHealth.OneSession(False, True), "wrapper off, one session on")
+        CheckState(attention, HostHealth.OneSession(True, True), "wrapper on, one session on")
+        CheckState(attention, HostHealth.OneSession(False, False), "wrapper off, one session off")
+
+        CheckState(ok, HostHealth.SessionLimits(7200000, -1), "2 hours, no RemoteApp limit")
+        CheckState(attention, HostHealth.SessionLimits(7200000, 30000), "RemoteApp limit set")
+        CheckState(attention, HostHealth.SessionLimits(30000, -1), "30 s for every disconnected session")
+        CheckState(info, HostHealth.SessionLimits(-1, -1), "no limits")
+        CheckState(info, HostHealth.SessionLimits(0, 0), "never")
+
+        CheckState(ok, HostHealth.Graphics(1), "graphics policy on")
+        CheckState(attention, HostHealth.Graphics(0), "graphics policy off")
+
+        Check(HostHealth.RestartsOnFailure(FailureActions(3, 1)), "first action restart")
+        Check(Not HostHealth.RestartsOnFailure(FailureActions(3, 0)), "first action none")
+        Check(Not HostHealth.RestartsOnFailure(FailureActions(0, 1)), "no actions")
+        Check(Not HostHealth.RestartsOnFailure(Nothing), "no value")
+        Check(Not HostHealth.RestartsOnFailure(New Byte() {1, 2, 3}), "value too short")
+        CheckState(ok, HostHealth.ServiceRecovery(FailureActions(3, 1)), "service recovery set")
+        CheckState(attention, HostHealth.ServiceRecovery(Nothing), "service recovery not set")
+
+        CheckState(ok, HostHealth.Sleep(0, 0), "never sleeps")
+        CheckState(attention, HostHealth.Sleep(1800, 0), "sleeps after 30 minutes")
+        Check(HostHealth.Sleep(1800, 0).Detail.Contains("30 minutes"), "sleep time shown in minutes")
+        CheckState(attention, HostHealth.Sleep(0, 10800), "hibernates")
+        CheckState(info, HostHealth.Sleep(-1, 0), "power plan not readable")
+
+        CheckState(ok, HostHealth.NetworkPowerSaving(0), "no adapter with power saving")
+        CheckState(attention, HostHealth.NetworkPowerSaving(1), "one adapter with power saving")
+        CheckState(info, HostHealth.NetworkPowerSaving(-1), "adapters not readable")
+
+        Const Folder As String = "C:\Program Files\RDP Wrapper"
+        CheckState(ok, HostHealth.DefenderExclusion(Folder, New String() {"C:\Other", "c:\program files\rdp wrapper\"}), "wrapper folder excluded")
+        CheckState(attention, HostHealth.DefenderExclusion(Folder, New String() {"C:\Other"}), "wrapper folder not excluded")
+        CheckState(attention, HostHealth.DefenderExclusion(Folder, New String() {}), "no exclusions")
+        CheckState(info, HostHealth.DefenderExclusion(Folder, Nothing), "Defender not available")
+        CheckState(info, HostHealth.DefenderExclusion("", New String() {}), "wrapper not installed")
+
+        CheckState(ok, HostHealth.VersionPin(True, "25H2", "25h2", False), "version kept")
+        CheckState(info, HostHealth.VersionPin(False, "", "25H2", False), "version not kept is optional, not a fault")
+        CheckState(info, HostHealth.VersionPin(True, "26H2", "25H2", False), "another target version")
+        CheckState(info, HostHealth.VersionPin(False, "", "", False), "version not readable")
+        CheckState(info, HostHealth.VersionPin(True, "25H2", "25H2", True), "server")
+    End Sub
+
+    Private Sub GuestDataTests()
+        CheckEqual("\\tsclient\C\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1", GuestData.ToTsClientPath("c:\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1"), "local path seen from the VM")
+        Check(GuestData.ToTsClientPath("\\server\share\x") Is Nothing, "a network path has no \\tsclient form")
+        Check(GuestData.ToTsClientPath("") Is Nothing, "empty path")
+        Check(GuestData.IsExchangeFolder("\\tsclient\C\Users\me\x"), "folder of the client")
+        Check(GuestData.IsExchangeFolder("\\TSCLIENT\D\x"), "letter case")
+        Check(Not GuestData.IsExchangeFolder("C:\Windows\Temp"), "a folder of the VM is refused")
+        Check(Not GuestData.IsExchangeFolder("\\tsclient\C\x\..\..\y"), "a path with .. is refused")
+        Check(Not GuestData.IsExchangeFolder("\\tsclient\"), "no folder")
+        Check(Not GuestData.IsExchangeFolder(Nothing), "no path")
+
+        CheckEqual("TIA Portal V20", GuestData.SafeFileName(" TIA Portal V20 "), "plain name")
+        CheckEqual("A_B__C_ D", GuestData.SafeFileName("A/B\\C: D."), "characters not allowed in file names")
+        CheckEqual("app", GuestData.SafeFileName("   "), "blank name")
+        CheckEqual("80", GuestData.SafeFileName(New String("x"c, 200)).Length.ToString(), "long name is cut")
+
+        Const Win As String = "C:\Windows"
+        Check(GuestData.IsWantedShortcut("TIA Portal", "C:\Program Files\Siemens\Portal.exe", True, Win), "program")
+        Check(Not GuestData.IsWantedShortcut("Manual", "C:\Docs\manual.pdf", True, Win), "document")
+        Check(Not GuestData.IsWantedShortcut("Gone", "C:\Gone\gone.exe", False, Win), "missing target")
+        Check(Not GuestData.IsWantedShortcut("Uninstall X", "C:\X\setup.exe", True, Win), "uninstaller by name")
+        Check(Not GuestData.IsWantedShortcut("X", "C:\X\unins000.exe", True, Win), "uninstaller by file")
+        Check(Not GuestData.IsWantedShortcut("Office", "c:\windows\Installer\{1}\icon.exe", True, Win), "advertised shortcut")
+        Check(Not GuestData.IsWantedShortcut("Empty", "", False, Win), "no target")
+
+        Dim tidy = GuestData.Tidy(New GuestApp() {
+            New GuestApp With {.Name = "Zeta", .Path = "C:\z.exe"},
+            New GuestApp With {.Name = "Alpha", .Path = "C:\a.exe"},
+            New GuestApp With {.Name = "Alpha again", .Path = "c:\A.EXE"},
+            New GuestApp With {.Name = "Alpha", .Path = "C:\a.exe", .Arguments = "/x"},
+            New GuestApp With {.Name = "", .Path = "C:\Tools\noname.exe"}})
+        CheckEqual("Alpha|Alpha (2)|noname|Zeta", String.Join("|", tidy.Select(Function(a) a.Name).ToArray()), "sorted, without repeats, names unique")
+
+        Dim work = NewTempFolder()
+        Try
+            Dim report As New GuestReport
+            report.State.MachineName = "VM11P"
+            report.State.ToolVersion = "6.7.0.0"
+            report.State.WrapperActive = "1"
+            report.State.HostOptionsLevel = "2"
+            report.State.RemoteAppLimitMs = "-1"
+            report.Apps.Add(New GuestApp With {.Name = "A & B <1>", .Path = "C:\Program Files\A\a.exe", .Arguments = "-p ""x y""", .WorkingDirectory = "C:\Program Files\A", .IconFile = "A _ B _1_.png"})
+            report.Apps.Add(New GuestApp With {.Name = "Plain", .Path = "C:\p.exe"})
+            report.Windows.Add("Project1 - TIA Portal (Siemens.Automation.Portal)")
+            Dim file = Path.Combine(work, GuestData.ReportFileName)
+            GuestData.Save(report, file)
+            GuestData.Save(report, file) ' a second report replaces the first
+            Check(Not IO.File.Exists(file & ".tmp"), "no temporary report is left")
+            Dim loaded = GuestData.Load(file)
+            CheckEqual("VM11P|6.7.0.0|1|2|-1", loaded.State.MachineName & "|" & loaded.State.ToolVersion & "|" & loaded.State.WrapperActive & "|" & loaded.State.HostOptionsLevel & "|" & loaded.State.RemoteAppLimitMs, "state round trips")
+            CheckEqual("2", loaded.Apps.Count.ToString(), "two apps")
+            CheckEqual("A & B <1>|C:\Program Files\A\a.exe|-p ""x y""|C:\Program Files\A|A _ B _1_.png", loaded.Apps(0).Name & "|" & loaded.Apps(0).Path & "|" & loaded.Apps(0).Arguments & "|" & loaded.Apps(0).WorkingDirectory & "|" & loaded.Apps(0).IconFile, "app round trips")
+            CheckEqual("Project1 - TIA Portal (Siemens.Automation.Portal)", loaded.Windows(0), "window round trips")
+        Finally
+            Try
+                Directory.Delete(work, True)
+            Catch
+            End Try
+        End Try
+
+        Dim good As New GuestState With {.HostOptionsLevel = "2", .RemoteAppLimitMs = "-1", .WrapperActive = "1", .ToolVersion = "6.7.0.0"}
+        CheckEqual("0", GuestData.StateProblems(good, "6.7.0.0").Count.ToString(), "a VM in order has nothing to report")
+        CheckEqual("0", GuestData.StateProblems(New GuestState, "6.7.0.0").Count.ToString(), "values that could not be read are not reported as faults")
+        CheckEqual("0", GuestData.StateProblems(Nothing, "6.7.0.0").Count.ToString(), "no state")
+        Dim bad As New GuestState With {.HostOptionsLevel = "0", .RemoteAppLimitMs = "30000", .WrapperActive = "0", .ToolVersion = "6.6.2.0"}
+        CheckEqual("4", GuestData.StateProblems(bad, "6.7.0.0").Count.ToString(), "never saved, limit set, wrapper off, older version")
+        CheckEqual("0", GuestData.StateProblems(New GuestState With {.ToolVersion = "6.8.0.0"}, "6.7.0.0").Count.ToString(), "a newer tool in the VM is fine")
     End Sub
 
 #Region "Settings file"

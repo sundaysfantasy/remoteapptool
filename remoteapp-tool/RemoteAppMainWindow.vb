@@ -30,6 +30,17 @@ Public Class RemoteAppMainWindow
         HelpSystem.SetupTips(Me)
         AddSysMenuItems()
         ReloadApps()
+
+        ' A computer where Host Options was never saved: open it, with the recommended settings selected
+        Try
+            If RemoteAppHostOptions.SavedLevel() = 0 Then
+                BeginInvoke(New Action(Sub()
+                                           RemoteAppHostOptions.SetValues()
+                                           RemoteAppHostOptions.ShowDialog()
+                                       End Sub))
+            End If
+        Catch
+        End Try
     End Sub
 
     Public Sub ReloadApps()
@@ -53,7 +64,7 @@ Public Class RemoteAppMainWindow
 
         For Each App As RemoteApp In Apps
             ' The entries used by RemoteApp Tray are managed from Host Options
-            If App.Name = RemoteAppHostOptions.LogoffAppName OrElse App.Name = RemoteAppHostOptions.ExplorerAppName OrElse App.Name = RemoteAppHostOptions.DisconnectAppName Then Continue For
+            If App.Name = RemoteAppHostOptions.LogoffAppName OrElse App.Name = RemoteAppHostOptions.ExplorerAppName OrElse App.Name = RemoteAppHostOptions.DisconnectAppName OrElse App.Name = GuestData.GuestAppName Then Continue For
 
             ' Check if the image is already present in SmallIcons before adding it
             If Not Me.SmallIcons.Images.ContainsKey(App.Name) Then

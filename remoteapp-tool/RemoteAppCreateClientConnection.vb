@@ -235,9 +235,15 @@ Public Class RemoteAppCreateClientConnection
                 Dim CmdLine = GetSysDir() & "\notepad.exe"
                 System.Diagnostics.Process.Start(CmdLine, FileSaveRDP.FileName)
             End If
+            ' The icon is always written next to the .rdp file: RemoteApp Tray shows it in its menu
+            Dim IconFilePath = Microsoft.VisualBasic.Left(RDPPath, RDPPath.Length - 4) & ".ico"
+            Dim IconCreated = False
+            Try
+                IconCreated = ExtractToIco(RemoteApp.IconPath, RemoteApp.IconIndex, IconFilePath)
+            Catch
+            End Try
             If CreateRAWebIcon.Checked Then
-                Dim IconFilePath = Microsoft.VisualBasic.Left(RDPPath, RDPPath.Length - 4) & ".ico"
-                If ExtractToIco(RemoteApp.IconPath, RemoteApp.IconIndex, IconFilePath) = False Then
+                If IconCreated = False Then
                     MessageBox.Show("Icon could not be created the RemoteApp. RDP file will still be created.", "Warning", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
                 End If
                 ' Check if there are file type associations before trying to work with the file type association icons

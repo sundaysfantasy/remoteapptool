@@ -129,6 +129,11 @@
     </Compile>
     <Compile Include="HelpSystem.vb" />
     <Compile Include="HostRules.vb" />
+    <Compile Include="HostHealth.vb" />
+    <Compile Include="HostSystem.vb" />
+    <Compile Include="..\RemoteAppGuest\GuestData.vb">
+      <Link>GuestData.vb</Link>
+    </Compile>
     <Compile Include="IconModule.vb" />
     <Compile Include="ModernUi.vb" />
     <Compile Include="LocalFtaModule.vb" />

@@ -39,6 +39,12 @@
     <Compile Include="..\remoteapp-tool\RdpOptionsStore.vb">
       <Link>RdpOptionsStore.vb</Link>
     </Compile>
+    <Compile Include="..\remoteapp-tool\HostHealth.vb">
+      <Link>HostHealth.vb</Link>
+    </Compile>
+    <Compile Include="..\RemoteAppGuest\GuestData.vb">
+      <Link>GuestData.vb</Link>
+    </Compile>
     <Compile Include="..\remoteapp-tool\HostRules.vb">
       <Link>HostRules.vb</Link>
     </Compile>

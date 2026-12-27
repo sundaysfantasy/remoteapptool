@@ -1,0 +1,279 @@
+Imports System.Runtime.InteropServices
+Imports Microsoft.Win32
+
+''' <summary>
+''' Reads and changes the settings of this computer that the health check of Host Options
+''' covers and that are not plain policy values: power plan, service recovery, network
+''' adapter power saving, Microsoft Defender exclusions, Windows Update target version.
+''' Needs administrator rights (RemoteApp Tool runs elevated).
+''' </summary>
+Module HostSystem
+
+#Region "Power plan"
+
+    <DllImport("powrprof.dll")>
+    Private Function PowerGetActiveScheme(userRootPowerKey As IntPtr, ByRef activePolicyGuid As IntPtr) As UInteger
+    End Function
+
+    <DllImport("powrprof.dll")>
+    Private Function PowerSetActiveScheme(userRootPowerKey As IntPtr, ByRef schemeGuid As Guid) As UInteger
+    End Function
+
+    <DllImport("powrprof.dll")>
+    Private Function PowerReadACValueIndex(rootPowerKey As IntPtr, ByRef schemeGuid As Guid, ByRef subGroup As Guid, ByRef setting As Guid, ByRef valueIndex As UInteger) As UInteger
+    End Function
+
+    <DllImport("powrprof.dll")>
+    Private Function PowerWriteACValueIndex(rootPowerKey As IntPtr, ByRef schemeGuid As Guid, ByRef subGroup As Guid, ByRef setting As Guid, valueIndex As UInteger) As UInteger
+    End Function
+
+    <DllImport("powrprof.dll")>
+    Private Function PowerWriteDCValueIndex(rootPowerKey As IntPtr, ByRef schemeGuid As Guid, ByRef subGroup As Guid, ByRef setting As Guid, valueIndex As UInteger) As UInteger
+    End Function
+
+    <DllImport("kernel32.dll")>
+    Private Function LocalFree(handle As IntPtr) As IntPtr
+    End Function
+
+    ' Sleep settings of a power plan (Microsoft: GUID_SLEEP_SUBGROUP, STANDBYIDLE, HIBERNATEIDLE)
+    Private ReadOnly SleepSubgroup As New Guid("238c9fa8-0aad-41ed-83f4-97be242c8f20")
+    Private ReadOnly StandbyIdle As New Guid("29f6c1db-86da-48c5-9fdb-f2b67b1f44da")
+    Private ReadOnly HibernateIdle As New Guid("9d7815a6-7ee4-497e-8888-515a05f02364")
+
+    Private Function ActiveScheme() As Guid
+        Dim pointer As IntPtr
+        Dim result = PowerGetActiveScheme(IntPtr.Zero, pointer)
+        If result <> 0 Then Throw New ComponentModel.Win32Exception(CInt(result))
+        Try
+            Return CType(Marshal.PtrToStructure(pointer, GetType(Guid)), Guid)
+        Finally
+            LocalFree(pointer)
+        End Try
+    End Function
+
+    ''' <summary>Seconds before sleep and before hibernation when plugged in; 0 = never, -1 = not readable.</summary>
+    Public Sub ReadSleep(ByRef standbySeconds As Integer, ByRef hibernateSeconds As Integer)
+        standbySeconds = -1
+        hibernateSeconds = -1
+        Try
+            Dim scheme = ActiveScheme()
+            Dim value As UInteger
+            If PowerReadACValueIndex(IntPtr.Zero, scheme, SleepSubgroup, StandbyIdle, value) = 0 Then standbySeconds = CInt(Math.Min(value, CUInt(Integer.MaxValue)))
+            If PowerReadACValueIndex(IntPtr.Zero, scheme, SleepSubgroup, HibernateIdle, value) = 0 Then hibernateSeconds = CInt(Math.Min(value, CUInt(Integer.MaxValue)))
+        Catch
+        End Try
+    End Sub
+
+    ''' <summary>Sets "never" for sleep and hibernation, plugged in and on battery, in the active power plan.</summary>
+    Public Sub NeverSleep()
+        Dim scheme = ActiveScheme()
+        For Each setting In New Guid() {StandbyIdle, HibernateIdle}
+            Dim result = PowerWriteACValueIndex(IntPtr.Zero, scheme, SleepSubgroup, setting, 0)
+            If result <> 0 Then Throw New ComponentModel.Win32Exception(CInt(result))
+            PowerWriteDCValueIndex(IntPtr.Zero, scheme, SleepSubgroup, setting, 0)
+        Next
+        ' The changed values apply when the plan is made active again
+        Dim applied = PowerSetActiveScheme(IntPtr.Zero, scheme)
+        If applied <> 0 Then Throw New ComponentModel.Win32Exception(CInt(applied))
+    End Sub
+
+#End Region
+
+#Region "Programs"
+
+    Public Class ProgramResult
+        Public ExitCode As Integer = -1
+        Public Output As String = ""
+        Public TimedOut As Boolean
+    End Class
+
+    ''' <summary>Runs a program without a window and returns what it printed.</summary>
+    Public Function RunHidden(fileName As String, arguments As String, Optional timeoutMs As Integer = 30000) As ProgramResult
+        Dim result As New ProgramResult
+        Dim info As New ProcessStartInfo(fileName, arguments) With {
+            .UseShellExecute = False, .CreateNoWindow = True, .RedirectStandardOutput = True, .RedirectStandardError = True}
+        Using p = Process.Start(info)
+            ' Read on other threads, so a full pipe never blocks the program
+            Dim output = p.StandardOutput.ReadToEndAsyncCompat()
+            Dim errors = p.StandardError.ReadToEndAsyncCompat()
+            If Not p.WaitForExit(timeoutMs) Then
+                result.TimedOut = True
+                Try
+                    p.Kill()
+                Catch
+                End Try
+                Return result
+            End If
+            p.WaitForExit()
+            result.ExitCode = p.ExitCode
+            result.Output = output() & errors()
+        End Using
+        Return result
+    End Function
+
+    ''' <summary>Starts reading a stream to its end on a pool thread; the returned function waits for the text.</summary>
+    <Runtime.CompilerServices.Extension>
+    Private Function ReadToEndAsyncCompat(reader As IO.StreamReader) As Func(Of String)
+        Dim text As String = ""
+        Dim done As New Threading.ManualResetEvent(False)
+        Threading.ThreadPool.QueueUserWorkItem(Sub(state)
+                                                   Try
+                                                       text = reader.ReadToEnd()
+                                                   Catch
+                                                   Finally
+                                                       done.Set()
+                                                   End Try
+                                               End Sub)
+        Return Function()
+                   done.WaitOne(5000)
+                   Return text
+               End Function
+    End Function
+
+    Private Function PowerShellPath() As String
+        Return IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\v1.0\powershell.exe")
+    End Function
+
+    Private Function RunPowerShell(script As String, Optional timeoutMs As Integer = 30000) As ProgramResult
+        ' -EncodedCommand takes the script as Base64 of its UTF-16 text, so no quoting is needed
+        Dim encoded = Convert.ToBase64String(Text.Encoding.Unicode.GetBytes(script))
+        Return RunHidden(PowerShellPath(), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " & encoded, timeoutMs)
+    End Function
+
+#End Region
+
+#Region "Network adapters and Microsoft Defender"
+
+    Public Class SlowChecks
+        ''' <summary>Adapters Windows may turn off to save power; -1 = not readable.</summary>
+        Public PowerSavingAdapters As Integer = -1
+        ''' <summary>Nothing when Microsoft Defender could not be asked.</summary>
+        Public DefenderExclusions As String()
+    End Class
+
+    ''' <summary>Both values come from one PowerShell run, which takes a few seconds.</summary>
+    Public Function ReadSlowChecks() As SlowChecks
+        Dim checks As New SlowChecks
+        Try
+            Dim script =
+                "$ErrorActionPreference='SilentlyContinue';" &
+                "try { $n = @(Get-NetAdapter -Physical | Get-NetAdapterPowerManagement | Where-Object { $_.AllowComputerToTurnOffDevice -eq 'Enabled' }).Count; Write-Output ('NIC=' + $n) } catch { Write-Output 'NIC=?' };" &
+                "try { $p = Get-MpPreference -ErrorAction Stop; Write-Output 'DEF=ok'; foreach ($e in @($p.ExclusionPath)) { if ($e) { Write-Output ('EXC=' + $e) } } } catch { Write-Output 'DEF=?' }"
+            Dim result = RunPowerShell(script)
+            If result.TimedOut Then Return checks
+            Dim exclusions As List(Of String) = Nothing
+            For Each line In result.Output.Split(New Char() {ChrW(13), ChrW(10)}, StringSplitOptions.RemoveEmptyEntries)
+                Dim text = line.Trim()
+                If text.StartsWith("NIC=") Then
+                    Dim count As Integer
+                    If Integer.TryParse(text.Substring(4), count) Then checks.PowerSavingAdapters = count
+                ElseIf text = "DEF=ok" Then
+                    exclusions = New List(Of String)
+                ElseIf text.StartsWith("EXC=") AndAlso exclusions IsNot Nothing Then
+                    exclusions.Add(text.Substring(4))
+                End If
+            Next
+            If exclusions IsNot Nothing Then checks.DefenderExclusions = exclusions.ToArray()
+        Catch
+        End Try
+        Return checks
+    End Function
+
+    Private Sub ThrowIfFailed(result As ProgramResult, what As String)
+        If result.TimedOut Then Throw New TimeoutException(what & " did not finish in time.")
+        If result.ExitCode <> 0 Then Throw New InvalidOperationException(what & " failed: " & result.Output.Trim())
+    End Sub
+
+    Public Sub DisableNetworkPowerSaving()
+        Dim script = "$ErrorActionPreference='Stop'; Get-NetAdapter -Physical | Where-Object { $_.Status -ne 'Disabled' } | Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled"
+        ThrowIfFailed(RunPowerShell(script), "Changing the network adapter power setting")
+    End Sub
+
+    Public Sub AddDefenderExclusion(folder As String)
+        Dim script = "$ErrorActionPreference='Stop'; Add-MpPreference -ExclusionPath '" & folder.Replace("'", "''") & "'"
+        ThrowIfFailed(RunPowerShell(script), "Adding the Microsoft Defender exclusion")
+    End Sub
+
+#End Region
+
+#Region "Remote Desktop service recovery"
+
+    Public Function ReadFailureActions() As Byte()
+        Try
+            Using key = Registry.LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\TermService", False)
+                If key Is Nothing Then Return Nothing
+                Return TryCast(key.GetValue("FailureActions"), Byte())
+            End Using
+        Catch
+            Return Nothing
+        End Try
+    End Function
+
+    ''' <summary>Three restarts 5 seconds apart, counted again after a day (the values winpodx uses).</summary>
+    Public Sub SetServiceRecovery()
+        Dim sc = IO.Path.Combine(Environment.SystemDirectory, "sc.exe")
+        ThrowIfFailed(RunHidden(sc, "failure TermService reset= 86400 actions= restart/5000/restart/5000/restart/5000"), "Setting the recovery of the Remote Desktop service")
+    End Sub
+
+#End Region
+
+#Region "Windows version"
+
+    Private Const CurrentVersionKey As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+    Private Const WindowsUpdatePolicyKey As String = "SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
+
+    Public Class WindowsVersionInfo
+        ''' <summary>For example 25H2; empty when not readable.</summary>
+        Public DisplayVersion As String = ""
+        ''' <summary>"Windows 11" or "Windows 10", as the Windows Update policy names them.</summary>
+        Public Product As String = ""
+        Public IsServer As Boolean
+        Public TargetEnabled As Boolean
+        Public TargetVersion As String = ""
+    End Class
+
+    Public Function ReadWindowsVersion() As WindowsVersionInfo
+        Dim info As New WindowsVersionInfo
+        Try
+            Using key = Registry.LocalMachine.OpenSubKey(CurrentVersionKey, False)
+                If key IsNot Nothing Then
+                    info.DisplayVersion = Convert.ToString(key.GetValue("DisplayVersion", ""))
+                    Dim build As Integer
+                    Integer.TryParse(Convert.ToString(key.GetValue("CurrentBuildNumber", "0")), build)
+                    info.Product = If(build >= 22000, "Windows 11", "Windows 10")
+                    info.IsServer = Convert.ToString(key.GetValue("InstallationType", "")).ToLowerInvariant().Contains("server")
+                End If
+            End Using
+            Using key = Registry.LocalMachine.OpenSubKey(WindowsUpdatePolicyKey, False)
+                If key IsNot Nothing Then
+                    info.TargetEnabled = Convert.ToInt32(key.GetValue("TargetReleaseVersion", 0)) = 1
+                    info.TargetVersion = Convert.ToString(key.GetValue("TargetReleaseVersionInfo", ""))
+                End If
+            End Using
+        Catch
+        End Try
+        Return info
+    End Function
+
+    ''' <summary>Policy "Select the target Feature Update version": stay on the version installed now.</summary>
+    Public Sub PinWindowsVersion(info As WindowsVersionInfo)
+        If info.DisplayVersion = "" Then Throw New InvalidOperationException("The Windows version could not be read.")
+        Using key = Registry.LocalMachine.CreateSubKey(WindowsUpdatePolicyKey)
+            key.SetValue("TargetReleaseVersion", 1, RegistryValueKind.DWord)
+            key.SetValue("ProductVersion", info.Product, RegistryValueKind.String)
+            key.SetValue("TargetReleaseVersionInfo", info.DisplayVersion, RegistryValueKind.String)
+        End Using
+    End Sub
+
+    Public Sub UnpinWindowsVersion()
+        Using key = Registry.LocalMachine.OpenSubKey(WindowsUpdatePolicyKey, True)
+            If key Is Nothing Then Return
+            key.DeleteValue("TargetReleaseVersion", False)
+            key.DeleteValue("ProductVersion", False)
+            key.DeleteValue("TargetReleaseVersionInfo", False)
+        End Using
+    End Sub
+
+#End Region
+
+End Module

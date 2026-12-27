@@ -132,6 +132,8 @@ Public Class RemoteAppHostOptions
         AddHandler ScrollHost.Resize, Sub(s, e) ResizeCards()
 
         ' RemoteApp
+        BuildHealthSection()
+
         CardFlow.Controls.Add(MakeSectionHeader("RemoteApp"))
         DisableAllowListToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Allow any program", "Any program can be started as a RemoteApp, not only the published ones.", DisableAllowListToggle))
@@ -154,7 +156,7 @@ Public Class RemoteAppHostOptions
         CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session. On without the RDP wrapper, off with it.", SingleSessionToggle))
 
         LogoffFromTrayToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes two hidden entries used by RemoteApp Tray on the host: File Explorer (explorer.exe) and Close session (logoff.exe).", LogoffFromTrayToggle))
+        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes the hidden entries used by RemoteApp Tray on the host: File Explorer (explorer.exe), Close session (logoff.exe) and RemoteApp Guest, which reports the programs and the open windows of this computer.", LogoffFromTrayToggle))
 
         ' Multiple sessions
         CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
@@ -333,6 +335,8 @@ Public Class RemoteAppHostOptions
         PendingLabel.Visible = pending.Count > 0
         PendingLabel.Text = "Changed here from what is saved on this computer, written when you press Save: " & String.Join("; ", pending) & "."
 
+        RefreshHealth()
+
         ResizeCards()
     End Sub
 
@@ -413,6 +417,270 @@ Public Class RemoteAppHostOptions
         Return True
     End Function
 
+#Region "Health check"
+
+    Private Class HealthRow
+        Public Id As String
+        Public Card As Card
+        Public Button As Button
+        Public Fix As Action
+        Public InApplyAll As Boolean
+        Public Result As HostHealth.HealthResult
+    End Class
+
+    Private ReadOnly HealthRows As New List(Of HealthRow)
+    Private SlowHealth As HostSystem.SlowChecks
+    Private SlowHealthRun As Integer
+    Private SlowHealthWaiting As HostSystem.SlowChecks
+    ' What the button of the Windows version row does: 0 = nothing, 1 = keep the version, 2 = release it
+    Private PinAction As Integer
+
+    Private Sub BuildHealthSection()
+        CardFlow.Controls.Add(MakeSectionHeader("Health check"))
+        Dim applyAll = MakeButton("Apply all", True)
+        AddHandler applyAll.Click, Sub(s, e) ApplyAllRecommended()
+        CardFlow.Controls.Add(MakeSettingCard("Apply everything recommended", "Saves the recommended settings of this window and fixes the rows below. The RDP wrapper and the Windows version are left as they are. A row is fixed at once; the switches further down are written when you press Save.", applyAll))
+
+        AddHealthRow("rdp", "Remote Desktop", True, Sub() SetTerminalServerValue("fDenyTSConnections", 0))
+        AddHealthRow("entries", "RemoteApp Tray entries", True, Sub()
+                                                                    Using allowList = Registry.LocalMachine.CreateSubKey(AllowListKey)
+                                                                        allowList.SetValue("fDisabledAllowList", 1, RegistryValueKind.DWord)
+                                                                    End Using
+                                                                    SaveLogoffEntry(True)
+                                                                End Sub)
+        AddHealthRow("wrapper", "RDP wrapper", False, Nothing)
+        AddHealthRow("session", "One session per user", True, Sub() SetTerminalServerValue("fSingleSessionPerUser", If(HostRules.OneSessionRecommended(WrapperWasOn), 1, 0)))
+        AddHealthRow("limits", "Session time limits", True, Sub()
+                                                                Using policy = Registry.LocalMachine.CreateSubKey(PolicyKeyPath)
+                                                                    policy.SetValue("MaxDisconnectionTime", HostRules.RecommendedDisconnectedMs, RegistryValueKind.DWord)
+                                                                    policy.DeleteValue("RemoteAppLogoffTimeLimit", False)
+                                                                End Using
+                                                            End Sub)
+        AddHealthRow("graphics", "Graphics adapter in remote sessions", True, Sub()
+                                                                                  Using policy = Registry.LocalMachine.CreateSubKey(PolicyKeyPath)
+                                                                                      policy.SetValue("bEnumerateHWBeforeSW", 1, RegistryValueKind.DWord)
+                                                                                  End Using
+                                                                              End Sub)
+        AddHealthRow("recovery", "Remote Desktop service recovery", True, Sub() HostSystem.SetServiceRecovery())
+        AddHealthRow("sleep", "Sleep and hibernation", True, Sub() HostSystem.NeverSleep())
+        AddHealthRow("nic", "Network adapter power saving", True, Sub() HostSystem.DisableNetworkPowerSaving())
+        AddHealthRow("defender", "Microsoft Defender and the RDP wrapper", True, Sub()
+                                                                                     If WrapperDll IsNot Nothing Then HostSystem.AddDefenderExclusion(IO.Path.GetDirectoryName(WrapperDll))
+                                                                                 End Sub)
+        AddHealthRow("pin", "Windows version", False, Sub()
+                                                          Dim version = HostSystem.ReadWindowsVersion()
+                                                          If version.TargetEnabled Then HostSystem.UnpinWindowsVersion() Else HostSystem.PinWindowsVersion(version)
+                                                      End Sub)
+    End Sub
+
+    Private Sub SetTerminalServerValue(name As String, value As Integer)
+        Using terminalServer = Registry.LocalMachine.CreateSubKey(TerminalServerKey)
+            terminalServer.SetValue(name, value, RegistryValueKind.DWord)
+        End Using
+    End Sub
+
+    Private Sub AddHealthRow(id As String, title As String, inApplyAll As Boolean, fix As Action)
+        Dim row As New HealthRow With {.Id = id, .Fix = fix, .InApplyAll = inApplyAll}
+        row.Button = MakeButton("...")
+        row.Button.Enabled = False
+        row.Card = MakeSettingCard(title, "Checking...", row.Button)
+        row.Button.Width = Px(120)
+        AddHandler row.Button.Click, Sub(s, e) RunFix(row)
+        HealthRows.Add(row)
+        CardFlow.Controls.Add(row.Card)
+    End Sub
+
+    Private Function Row(id As String) As HealthRow
+        Return HealthRows.Find(Function(r) r.Id = id)
+    End Function
+
+    Private Sub ShowHealth(id As String, result As HostHealth.HealthResult)
+        Dim r = Row(id)
+        r.Result = result
+        r.Card.DescLabel.Text = result.Detail
+        r.Card.Modified = (result.State = HostHealth.HealthState.Attention)
+        If id = "pin" Then
+            ' Optional in both directions: the button keeps or releases the version
+            r.Button.Text = If(PinAction = 2, "Release", If(PinAction = 1, "Keep version", "-"))
+            r.Button.Enabled = PinAction <> 0
+        ElseIf result.State = HostHealth.HealthState.Attention AndAlso r.Fix IsNot Nothing Then
+            r.Button.Text = "Fix"
+            r.Button.Enabled = True
+        Else
+            r.Button.Text = If(result.State = HostHealth.HealthState.Ok, "OK", "-")
+            r.Button.Enabled = False
+        End If
+        r.Card.PerformLayout()
+    End Sub
+
+    Private Shared Function ReadDword(root As RegistryKey, path As String, name As String, missing As Integer) As Integer
+        Try
+            Using key = root.OpenSubKey(path, False)
+                If key Is Nothing Then Return missing
+                Dim value = key.GetValue(name, Nothing)
+                If value Is Nothing Then Return missing
+                Return Convert.ToInt32(value)
+            End Using
+        Catch
+            Return missing
+        End Try
+    End Function
+
+    Private Shared Function ReadText(root As RegistryKey, path As String, name As String) As String
+        Try
+            Using key = root.OpenSubKey(path, False)
+                If key Is Nothing Then Return ""
+                Return Convert.ToString(key.GetValue(name, ""))
+            End Using
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    Private Shared Function TermsrvVersion() As String
+        Try
+            Dim termsrv = IO.Path.Combine(Environment.SystemDirectory, "termsrv.dll")
+            If Not IO.File.Exists(termsrv) Then Return ""
+            Dim info = FileVersionInfo.GetVersionInfo(termsrv)
+            Return info.FileMajorPart & "." & info.FileMinorPart & "." & info.FileBuildPart & "." & info.FilePrivatePart
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' Reads the state of this computer (not of the switches in the window) and shows it.
+    ''' The two rows that need PowerShell are filled in a moment later, from another thread.
+    ''' </summary>
+    Private Sub RefreshHealth()
+        Dim lm = Registry.LocalMachine
+        Dim applications = AllowListKey & "\Applications\"
+        ShowHealth("rdp", HostHealth.RemoteDesktop(ReadDword(lm, TerminalServerKey, "fDenyTSConnections", -1)))
+        ShowHealth("entries", HostHealth.TrayEntries(
+                   ReadDword(lm, AllowListKey, "fDisabledAllowList", 0) = 1,
+                   ReadText(lm, applications & ExplorerAppName, "Path") <> "",
+                   ReadText(lm, applications & LogoffAppName, "Path") <> "",
+                   ReadText(lm, applications & GuestData.GuestAppName, "Path"),
+                   GuestExePath(), IO.File.Exists(GuestExePath())))
+        ShowHealth("wrapper", HostHealth.Wrapper(WrapperDll IsNot Nothing, WrapperWasOn, TermsrvVersion()))
+        ShowHealth("session", HostHealth.OneSession(WrapperWasOn, ReadDword(lm, TerminalServerKey, "fSingleSessionPerUser", 1) = 1))
+        ShowHealth("limits", HostHealth.SessionLimits(ReadDword(lm, PolicyKeyPath, "MaxDisconnectionTime", -1), ReadDword(lm, PolicyKeyPath, "RemoteAppLogoffTimeLimit", -1)))
+        ShowHealth("graphics", HostHealth.Graphics(ReadDword(lm, PolicyKeyPath, "bEnumerateHWBeforeSW", 0)))
+        ShowHealth("recovery", HostHealth.ServiceRecovery(HostSystem.ReadFailureActions()))
+        Dim standby, hibernate As Integer
+        HostSystem.ReadSleep(standby, hibernate)
+        ShowHealth("sleep", HostHealth.Sleep(standby, hibernate))
+        Dim version = HostSystem.ReadWindowsVersion()
+        PinAction = If(version.IsServer OrElse version.DisplayVersion = "", 0, If(version.TargetEnabled, 2, 1))
+        ShowHealth("pin", HostHealth.VersionPin(version.TargetEnabled, version.TargetVersion, version.DisplayVersion, version.IsServer))
+
+        For Each id In New String() {"nic", "defender"}
+            Dim r = Row(id)
+            r.Result = Nothing
+            r.Card.DescLabel.Text = "Checking..."
+            r.Card.Modified = False
+            r.Button.Text = "..."
+            r.Button.Enabled = False
+        Next
+        SlowHealth = Nothing
+        SlowHealthWaiting = Nothing
+        SlowHealthRun += 1
+        Dim run = SlowHealthRun
+        Threading.ThreadPool.QueueUserWorkItem(Sub(state)
+                                                   Dim checks = HostSystem.ReadSlowChecks()
+                                                   Try
+                                                       If IsDisposed Then Return
+                                                       If Not IsHandleCreated Then
+                                                           ' Read before the window was shown: OnShown picks it up
+                                                           If run = SlowHealthRun Then SlowHealthWaiting = checks
+                                                           Return
+                                                       End If
+                                                       BeginInvoke(New Action(Sub()
+                                                                                  ' A newer refresh has started meanwhile: its result is the one to show
+                                                                                  If run = SlowHealthRun Then ShowSlowHealth(checks)
+                                                                              End Sub))
+                                                   Catch
+                                                       ' The window was closed meanwhile
+                                                   End Try
+                                               End Sub)
+    End Sub
+
+    Protected Overrides Sub OnShown(e As EventArgs)
+        MyBase.OnShown(e)
+        Dim waiting = SlowHealthWaiting
+        If waiting IsNot Nothing AndAlso SlowHealth Is Nothing Then ShowSlowHealth(waiting)
+    End Sub
+
+    Private Sub ShowSlowHealth(checks As HostSystem.SlowChecks)
+        SlowHealth = checks
+        SlowHealthWaiting = Nothing
+        ShowHealth("nic", HostHealth.NetworkPowerSaving(checks.PowerSavingAdapters))
+        ShowHealth("defender", HostHealth.DefenderExclusion(If(WrapperDll Is Nothing, "", IO.Path.GetDirectoryName(WrapperDll)), checks.DefenderExclusions))
+    End Sub
+
+    Private Sub ReloadAll()
+        SetValues()
+        ResizeCards()
+    End Sub
+
+    Private Sub RunFix(r As HealthRow)
+        If r.Fix Is Nothing Then Return
+        Cursor = Cursors.WaitCursor
+        Try
+            r.Fix()
+        Catch ex As Exception
+            MessageBox.Show(r.Card.TitleLabel.Text & " could not be changed:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        Finally
+            Cursor = Cursors.Default
+        End Try
+        ReloadAll()
+    End Sub
+
+    ''' <summary>
+    ''' The recommended switches of this window, saved, and every row fixed that takes part.
+    ''' The RDP wrapper stays as it is: switching it restarts the Remote Desktop service.
+    ''' </summary>
+    Private Sub ApplyAllRecommended()
+        Dim wrapperNow = WrapperWasOn
+        ApplyRecommended()
+        Loading = True
+        Try
+            WrapperToggle.Checked = wrapperNow
+            SingleSessionToggle.Checked = HostRules.OneSessionRecommended(wrapperNow)
+        Finally
+            Loading = False
+        End Try
+        If Not SaveValues() Then
+            ReloadAll()
+            Return
+        End If
+
+        Cursor = Cursors.WaitCursor
+        Dim failed As New List(Of String)
+        Try
+            ' The two slow rows may not have been read yet
+            Dim slow = If(SlowHealth, HostSystem.ReadSlowChecks())
+            ShowSlowHealth(slow)
+            For Each r In HealthRows
+                If Not r.InApplyAll OrElse r.Fix Is Nothing OrElse r.Result Is Nothing Then Continue For
+                If r.Result.State <> HostHealth.HealthState.Attention Then Continue For
+                Try
+                    r.Fix()
+                Catch ex As Exception
+                    failed.Add(r.Card.TitleLabel.Text & ": " & ex.Message)
+                End Try
+            Next
+        Finally
+            Cursor = Cursors.Default
+        End Try
+        ReloadAll()
+        If failed.Count > 0 Then
+            MessageBox.Show("Not everything could be applied:" & vbCrLf & vbCrLf & String.Join(vbCrLf, failed.ToArray()), "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End If
+    End Sub
+
+#End Region
+
     Private Const ToolKeyPath As String = "SOFTWARE\RemoteApp Tool"
 
     ''' <summary>
@@ -435,7 +703,7 @@ Public Class RemoteAppHostOptions
     End Sub
 
     ''' <summary>True once Host Options has been saved on this computer.</summary>
-    Private Function SavedLevel() As Integer
+    Public Function SavedLevel() As Integer
         Using key = Registry.LocalMachine.OpenSubKey(ToolKeyPath, False)
             If key Is Nothing Then Return 0
             Return Convert.ToInt32(key.GetValue("HostOptionsSaved", 0))
@@ -449,18 +717,26 @@ Public Class RemoteAppHostOptions
         SaveHiddenEntry(LogoffAppName, "Close session (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "logoff.exe"), "", enabled)
         ' Explorer always opens a window on This PC, so it does not try to start as the shell of the session
         SaveHiddenEntry(ExplorerAppName, "File Explorer (RemoteApp Tray)", IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", enabled)
+        ' RemoteApp Guest: started by RemoteApp Tray with its own arguments (what to report and where)
+        Dim guest = GuestExePath()
+        SaveHiddenEntry(GuestData.GuestAppName, "RemoteApp Guest (RemoteApp Tray)", guest, "", enabled AndAlso IO.File.Exists(guest), True)
     End Sub
 
-    Private Sub SaveHiddenEntry(appName As String, fullName As String, exe As String, commandLine As String, enabled As Boolean)
+    ''' <summary>RemoteApp Guest is delivered in the folder of RemoteApp Tool.</summary>
+    Private Shared Function GuestExePath() As String
+        Return IO.Path.Combine(Application.StartupPath, GuestData.GuestExeName)
+    End Function
+
+    Private Sub SaveHiddenEntry(appName As String, fullName As String, exe As String, commandLine As String, enabled As Boolean, Optional clientArguments As Boolean = False)
         Dim path = AllowListKey & "\Applications\" & appName
         If enabled Then
             Using appKey = Registry.LocalMachine.CreateSubKey(path)
                 appKey.SetValue("Name", fullName, RegistryValueKind.String)
                 appKey.SetValue("Path", exe, RegistryValueKind.String)
                 appKey.SetValue("VPath", exe, RegistryValueKind.String)
-                ' CommandLineSetting: 0 = no arguments, 2 = always RequiredCommandLine
+                ' CommandLineSetting: 0 = no arguments, 1 = arguments given by the client, 2 = always RequiredCommandLine
                 appKey.SetValue("RequiredCommandLine", commandLine, RegistryValueKind.String)
-                appKey.SetValue("CommandLineSetting", If(commandLine = "", 0, 2), RegistryValueKind.DWord)
+                appKey.SetValue("CommandLineSetting", If(clientArguments, 1, If(commandLine = "", 0, 2)), RegistryValueKind.DWord)
                 appKey.SetValue("IconPath", exe, RegistryValueKind.String)
                 appKey.SetValue("IconIndex", 0, RegistryValueKind.DWord)
                 appKey.SetValue("ShowInTSWA", 0, RegistryValueKind.DWord)
