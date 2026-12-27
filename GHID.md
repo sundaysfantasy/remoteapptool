@@ -70,8 +70,8 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 |---|---|---|
 | Allow any program | On | orice program din VM poate fi pornit ca RemoteApp, nu doar cele publicate |
 | Allow unlisted programs (policy) | Off | acelasi lucru ca mai sus, prin politica; nu e nevoie de ambele |
-| Log off RemoteApp sessions after | 30 seconds | sesiunea ramasa dupa ce inchizi ultima aplicatie se inchide singura |
-| End disconnected sessions after | 2 hours | o sesiune intrerupta cu aplicatii deschise (conexiune cazuta, host in sleep) ramane 2 ore, ca sa te poti reconecta fara sa pierzi lucrul nesalvat; dupa aceea se inchide |
+| Log off RemoteApp sessions after | Not configured | la test, limita asta a inchis si sesiuni intrerupte cu TIA Portal deschis, cu tot cu lucrul nesalvat |
+| End disconnected sessions after | 2 hours | orice sesiune deconectata ramane 2 ore: cea goala, dupa ce inchizi aplicatiile, si cea intrerupta cu aplicatii deschise (conexiune cazuta, host in sleep), ca sa te poti reconecta fara sa pierzi lucrul nesalvat |
 | Disconnect idle sessions after | Never | aplicatiile nu se deconecteaza cand nu lucrezi in ele |
 | Log off when a time limit is reached | Off | sesiunea se deconecteaza, nu se inchide fortat |
 | One session per user | Off cu wrapper, On fara | cu wrapper, consola si aplicatiile au sesiuni separate; fara wrapper, Full desktop preia sesiunea din consola VMware |
@@ -81,7 +81,7 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 | Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
 | Up to 60 frames per second | dupa preferinta | ridica limita de la 30 la 60 de cadre pe secunda in sesiunile remote; se aplica dupa repornirea VM-ului |
 
-Daca ai salvat Host Options cu o versiune mai veche de 6.6.0.0, la deschidere fereastra arata deja valorile noi la limitele de timp si la One session per user, cu o nota sus; se scriu cand apesi **Save**.
+Daca ai salvat Host Options cu o versiune mai veche de 6.6.0.1, la deschidere fereastra arata deja valorile noi la limitele de timp si la One session per user, cu o nota sus; se scriu cand apesi **Save**.
 
 **Save**, apoi inchide si porneste din nou aplicatiile remote ca setarile sa se aplice.
 

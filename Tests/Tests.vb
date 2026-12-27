@@ -259,11 +259,17 @@ Module TestProgram
         Check(Not HostRules.OneSessionRecommended(True), "with the wrapper: separate sessions")
 
         ' R1: the limits of earlier versions are recognised, nothing else
-        Check(HostRules.IsOldRecommendedLimits(30000, -1), "30 s for every disconnected session is the old recommendation")
-        Check(Not HostRules.IsOldRecommendedLimits(30000, 30000), "30 s with a RemoteApp limit was set on purpose")
-        Check(Not HostRules.IsOldRecommendedLimits(7200000, 30000), "the new limits are left alone")
+        Check(HostRules.IsOldRecommendedLimits(30000, -1), "30 s for every disconnected session: recommended up to 6.5.4.0")
+        Check(HostRules.IsOldRecommendedLimits(7200000, 30000), "30 s RemoteApp limit with 2 hours: recommended by 6.6.0.0")
+        Check(Not HostRules.IsOldRecommendedLimits(30000, 30000), "30 s for both was set on purpose")
+        Check(Not HostRules.IsOldRecommendedLimits(7200000, -1), "the new limits are left alone")
         Check(Not HostRules.IsOldRecommendedLimits(-1, -1), "no limits are left alone")
-        CheckEqual("30000", HostRules.RecommendedRemoteAppLogoffMs.ToString(), "RemoteApp limit 30 s")
+        CheckEqual("-1", HostRules.RecommendedRemoteAppLogoffMs.ToString(), "RemoteApp limit not configured")
+        Check(HostRules.LimitsNeedReplacing(1, 7200000, 30000), "limits saved by 6.6.0.0 are replaced")
+        Check(HostRules.LimitsNeedReplacing(1, 30000, -1), "limits saved by older versions are replaced")
+        Check(Not HostRules.LimitsNeedReplacing(HostRules.CurrentSavedLevel, 7200000, 30000), "the same limits saved with this version are the user's choice")
+        Check(Not HostRules.LimitsNeedReplacing(0, 30000, -1), "never saved: the recommended settings are used instead")
+        Check(Not HostRules.LimitsNeedReplacing(1, 3600000, -1), "other limits are left alone")
         CheckEqual("7200000", HostRules.RecommendedDisconnectedMs.ToString(), "disconnected limit 2 h")
         CheckEqual("15", HostRules.FrameInterval60Fps.ToString(), "DWMFRAMEINTERVAL for 60 frames per second")
 

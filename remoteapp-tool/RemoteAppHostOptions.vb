@@ -142,9 +142,9 @@ Public Class RemoteAppHostOptions
         PendingLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = Px(64), .Margin = New Padding(Px(0), Px(0), Px(0), Px(6)), .Visible = False}
         CardFlow.Controls.Add(PendingLabel)
         RemoteAppLogoffCombo = MakeTimeoutCombo()
-        CardFlow.Controls.Add(MakeSettingCard("Log off RemoteApp sessions after", "Time a session is kept after its last remote app was closed. Does not apply to a session cut off with apps still open.", RemoteAppLogoffCombo))
+        CardFlow.Controls.Add(MakeSettingCard("Log off RemoteApp sessions after", "Meant for sessions left without remote apps, but Windows also applied it to sessions cut off with apps open (tested with TIA Portal and cmd): they were logged off after this time and unsaved work was lost. Recommended: Not configured.", RemoteAppLogoffCombo))
         DisconnectedCombo = MakeTimeoutCombo()
-        CardFlow.Controls.Add(MakeSettingCard("End disconnected sessions after", "Applies to every disconnected session, also one cut off with apps open (connection lost, host asleep): after this time the session is ended and unsaved work in it is lost. Not the console session.", DisconnectedCombo))
+        CardFlow.Controls.Add(MakeSettingCard("End disconnected sessions after", "Applies to every disconnected session: one left after its remote apps were closed, and one cut off with apps open (connection lost, host asleep). After this time the session is ended and unsaved work in it is lost. Not the console session.", DisconnectedCombo))
         IdleCombo = MakeTimeoutCombo()
         CardFlow.Controls.Add(MakeSettingCard("Disconnect idle sessions after", "Time without keyboard or mouse input.", IdleCombo))
         LogoffToggle = MakeToggle()
@@ -311,14 +311,15 @@ Public Class RemoteAppHostOptions
 
         ' First time on this computer: start from the recommended settings (written on Save)
         Dim pending As New List(Of String)
-        If Not SavedBefore() Then
+        Dim level = SavedLevel()
+        If level < 1 Then
             ApplyRecommended()
-        Else
+        ElseIf level < HostRules.CurrentSavedLevel Then
             ' Settings recommended by earlier versions, replaced in the window; written on Save like any change
-            If HostRules.IsOldRecommendedLimits(GetTimeout(DisconnectedCombo), GetTimeout(RemoteAppLogoffCombo)) Then
+            If HostRules.LimitsNeedReplacing(level, GetTimeout(DisconnectedCombo), GetTimeout(RemoteAppLogoffCombo)) Then
                 SetTimeout(RemoteAppLogoffCombo, HostRules.RecommendedRemoteAppLogoffMs)
                 SetTimeout(DisconnectedCombo, HostRules.RecommendedDisconnectedMs)
-                pending.Add("the 30 second limit now applies only after the last remote app is closed, and a session cut off with apps open is kept 2 hours")
+                pending.Add("the 30 second limit is removed, because it also ended sessions cut off with apps open; disconnected sessions are kept 2 hours")
             End If
             If WrapperWasOn AndAlso SingleSessionToggle.Checked Then
                 SingleSessionToggle.Checked = False
@@ -387,7 +388,7 @@ Public Class RemoteAppHostOptions
 
             ' Marked as saved only after the settings were written
             Using toolKey = Registry.LocalMachine.CreateSubKey(ToolKeyPath)
-                toolKey.SetValue("HostOptionsSaved", 1, RegistryValueKind.DWord)
+                toolKey.SetValue("HostOptionsSaved", HostRules.CurrentSavedLevel, RegistryValueKind.DWord)
             End Using
         Catch ex As Exception
             MessageBox.Show("The host options could not be saved:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -428,9 +429,10 @@ Public Class RemoteAppHostOptions
     End Sub
 
     ''' <summary>True once Host Options has been saved on this computer.</summary>
-    Private Function SavedBefore() As Boolean
+    Private Function SavedLevel() As Integer
         Using key = Registry.LocalMachine.OpenSubKey(ToolKeyPath, False)
-            Return key IsNot Nothing AndAlso Convert.ToInt32(key.GetValue("HostOptionsSaved", 0)) = 1
+            If key Is Nothing Then Return 0
+            Return Convert.ToInt32(key.GetValue("HostOptionsSaved", 0))
         End Using
     End Function
 

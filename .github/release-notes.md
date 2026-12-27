@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.6.0.0:
+New in 6.6.0.1:
+- Host Options: "Log off RemoteApp sessions after" is no longer recommended (Not configured). In a test on Windows 11 26200, with 30 seconds it also logged off sessions cut off with TIA Portal or cmd open, 30 seconds after the connection was lost. Only "End disconnected sessions after" (2 hours) remains recommended. Computers saved with the earlier recommendations show the new values with a note; press Save to write them.
+
+6.6.0.0:
 - Host Options, time limits: new "Log off RemoteApp sessions after" (30 seconds recommended), which applies only after the last remote app was closed. "End disconnected sessions after" is now recommended at 2 hours, so a session cut off with apps open is no longer ended after 30 seconds with its unsaved work. Computers saved with the earlier recommendation show the new values with a note; they are written on Save.
 - Host Options, RDP wrapper: 'One session per user' follows the wrapper (off with it, on without it). Switching the wrapper restarts the related services as the rdprrap installer does, and puts the previous DLL back if the Remote Desktop service does not start. The status shows the termsrv.dll version and warns when the rdprrap installer has the wrapper saved as the original DLL.
 - Host Options: new "Up to 60 frames per second" (DWMFRAMEINTERVAL), applied after a restart.

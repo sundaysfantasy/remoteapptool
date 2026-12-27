@@ -4,8 +4,13 @@
 ''' </summary>
 Public Module HostRules
 
-    ''' <summary>Time limit for a RemoteApp session left without any program (policy RemoteAppLogoffTimeLimit).</summary>
-    Public Const RecommendedRemoteAppLogoffMs As Integer = 30000
+    ''' <summary>
+    ''' Policy RemoteAppLogoffTimeLimit: not configured (-1). Tested on Windows 11 26200: with 30 seconds,
+    ''' sessions cut off with TIA Portal or cmd open were logged off after 30 seconds as well.
+    ''' </summary>
+    Public Const RecommendedRemoteAppLogoffMs As Integer = -1
+    ''' <summary>Written as HostOptionsSaved on Save; lower values were saved with other recommended limits.</summary>
+    Public Const CurrentSavedLevel As Integer = 2
     ''' <summary>Time limit for any disconnected session, such as one cut off with programs open (policy MaxDisconnectionTime).</summary>
     Public Const RecommendedDisconnectedMs As Integer = 7200000
     ''' <summary>DWMFRAMEINTERVAL value for a maximum of 60 frames per second.</summary>
@@ -17,11 +22,21 @@ Public Module HostRules
     End Function
 
     ''' <summary>
-    ''' The limits recommended up to 6.5.4.0: every disconnected session ended after 30 seconds,
-    ''' also one cut off with programs open. Values in milliseconds, -1 = not configured.
+    ''' The limits recommended by earlier versions, both of which end a session cut off with
+    ''' programs open after 30 seconds: up to 6.5.4.0 (30 s for every disconnected session) and
+    ''' 6.6.0.0 (30 s RemoteApp limit with 2 hours). Values in milliseconds, -1 = not configured.
     ''' </summary>
     Public Function IsOldRecommendedLimits(disconnectedMs As Integer, remoteAppLogoffMs As Integer) As Boolean
-        Return disconnectedMs = 30000 AndAlso remoteAppLogoffMs < 0
+        Return (disconnectedMs = 30000 AndAlso remoteAppLogoffMs < 0) OrElse
+               (disconnectedMs = RecommendedDisconnectedMs AndAlso remoteAppLogoffMs = 30000)
+    End Function
+
+    ''' <summary>
+    ''' True when Host Options replaces the limits in the window: they are an old recommendation and
+    ''' were saved by a version that recommended them. Limits saved by this version are the user's choice.
+    ''' </summary>
+    Public Function LimitsNeedReplacing(savedLevel As Integer, disconnectedMs As Integer, remoteAppLogoffMs As Integer) As Boolean
+        Return savedLevel >= 1 AndAlso savedLevel < CurrentSavedLevel AndAlso IsOldRecommendedLimits(disconnectedMs, remoteAppLogoffMs)
     End Function
 
     ''' <summary>
