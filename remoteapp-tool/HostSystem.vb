@@ -186,8 +186,14 @@ Module HostSystem
     End Sub
 
     Public Sub DisableNetworkPowerSaving()
-        ' An adapter that does not support the setting is skipped; the check after it shows what is left
-        Dim script = "Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' } | Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled -ErrorAction SilentlyContinue; exit 0"
+        ' Set-NetAdapterPowerManagement has no parameter for this setting: the value is changed on the
+        ' object read from the adapter and the object is handed back. -NoRestart keeps the adapter up,
+        ' so a remote session in use is not cut; adapters without the setting are not touched.
+        Dim script = "$ProgressPreference='SilentlyContinue'; $failed = @(); " &
+            "foreach ($p in @(Get-NetAdapter -Physical | Get-NetAdapterPowerManagement | Where-Object { $_.AllowComputerToTurnOffDevice -eq 'Enabled' })) { " &
+            "try { $p.AllowComputerToTurnOffDevice = 'Disabled'; $p | Set-NetAdapterPowerManagement -NoRestart -ErrorAction Stop } " &
+            "catch { $failed += ($p.Name + ': ' + $_.Exception.Message) } }; " &
+            "if ($failed.Count -gt 0) { Write-Output ($failed -join '; '); exit 1 }; exit 0"
         ThrowIfFailed(RunPowerShell(script), "Changing the network adapter power setting")
     End Sub
 

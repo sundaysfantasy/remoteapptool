@@ -1,11 +1,14 @@
 # Ghid de instalare - RemoteApp Tool si RemoteApp Tray
 
-Arhiva de release contine doua programe:
+Arhiva de release contine trei programe:
 
 | Program | Unde ruleaza | La ce foloseste |
 |---|---|---|
 | `RemoteApp Tool.exe` | in VM (guest) | publica aplicatiile ca RemoteApp, genereaza fisierele .rdp, setarile VM-ului (Host Options) |
-| `RemoteApp Tray.exe` | pe host | lanseaza aplicatiile din tray, parola salvata per VM, setarile Remote Desktop ale host-ului |
+| `RemoteApp Tray.exe` | pe host | lanseaza aplicatiile din tray, adauga VM-uri si aplicatiile lor, parola salvata per VM, setarile Remote Desktop ale host-ului |
+| `RemoteApp Guest.exe` | in VM, pornit de RemoteApp Tray | citeste programele din Start Menu, ferestrele deschise si starea VM-ului si le trimite tray-ului; nu are fereastra si nu schimba nimic in VM |
+
+`RemoteApp Guest.exe` trebuie sa stea in acelasi folder cu `RemoteApp Tool.exe`: dezarhiveaza toata arhiva in VM, nu doar un fisier.
 
 ---
 
@@ -64,7 +67,33 @@ Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il po
 
 ### 1.3 Host Options (RemoteApp Tool > Tools > Host Options...)
 
-La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doar **Save**. Butonul **Recommended** le readuce oricand.
+Pe un VM pe care Host Options nu a fost salvat niciodata, fereastra se deschide singura la pornirea RemoteApp Tool. Setarile de mai jos sunt deja selectate; apesi doar **Save**. Butonul **Recommended** le readuce oricand.
+
+**Health check** (sus in fereastra) arata starea reala a VM-ului, citita din Windows, nu pozitia comutatoarelor. Fiecare rand are textul cu ce a gasit si un buton:
+
+| Buton | Inseamna |
+|---|---|
+| **OK** | randul e in regula |
+| **Fix** | nu e cum se recomanda; butonul repara randul pe loc |
+| **-** | informativ sau optional, nu e nimic de reparat |
+
+| Rand | Ce verifica | Ce face Fix |
+|---|---|---|
+| Remote Desktop | conexiunile Remote Desktop sunt permise | le permite |
+| RemoteApp Tray entries | Allow any program, intrarile File Explorer, Close session si RemoteApp Guest, si ca `RemoteApp Guest.exe` e in folderul programului | porneste Allow any program si scrie intrarile |
+| RDP wrapper | instalat / activ, versiunea `termsrv.dll` | nimic; se schimba din **Use RDP Wrapper** |
+| One session per user | se potriveste cu wrapper-ul | il pune pe valoarea recomandata |
+| Session time limits | limita RemoteApp nesetata, sesiunile deconectate tinute cel putin 10 minute | 2 ore pentru sesiunile deconectate, fara limita RemoteApp |
+| Graphics adapter in remote sessions | politica pentru placa grafica | o porneste |
+| Remote Desktop service recovery | Windows reporneste serviciul Remote Desktop daca se opreste neasteptat | 3 reporniri la cate 5 secunde |
+| Sleep and hibernation | VM-ul nu intra singur in sleep sau hibernare | "never" in planul de alimentare activ |
+| Network adapter power saving | Windows nu opreste placa de retea ca sa economiseasca energie | debifeaza optiunea la placile care o au; se aplica dupa repornirea VM-ului |
+| Microsoft Defender and the RDP wrapper | folderul wrapper-ului e exclus din scanare | adauga excluderea |
+| Windows version | optional: **Keep version** tine Windows pe versiunea instalata (de exemplu 25H2), ca o versiune noua sa nu inlocuiasca `termsrv.dll`; actualizarile lunare vin in continuare. **Release** scoate setarea | - |
+
+**Apply all** salveaza setarile recomandate ale ferestrei si repara toate randurile cu **Fix**. Wrapper-ul si versiunea de Windows raman cum sunt.
+
+Randurile Network adapter si Microsoft Defender apar dupa cateva secunde, fiindca sunt citite cu PowerShell.
 
 | Setare | Valoare recomandata | De ce |
 |---|---|---|
@@ -75,7 +104,7 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 | Disconnect idle sessions after | Never | aplicatiile nu se deconecteaza cand nu lucrezi in ele |
 | Log off when a time limit is reached | Off | sesiunea se deconecteaza, nu se inchide fortat |
 | One session per user | Off cu wrapper, On fara | cu wrapper, consola si aplicatiile au sesiuni separate; fara wrapper, Full desktop preia sesiunea din consola VMware |
-| RemoteApp Tray entries | On | fara ea nu merg **File Explorer** si **Close session** din tray-ul de pe host |
+| RemoteApp Tray entries | On | fara ea nu merg **File Explorer**, **Close session** si **Refresh apps** din tray-ul de pe host |
 | Use RDP Wrapper | On (daca e instalat) | consola si aplicatiile remote au sesiuni separate |
 | Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
 | Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
@@ -87,6 +116,8 @@ Daca ai salvat Host Options cu o versiune mai veche de 6.6.0.1, la deschidere fe
 **Save**, apoi inchide si porneste din nou aplicatiile remote ca setarile sa se aplice.
 
 ### 1.4 Publicarea aplicatiilor
+
+Ai doua cai. Cea de pe host (2.4) nu cere nimic in VM in afara de Host Options salvat: tray-ul citeste programele din Start Menu si face singur intrarile. Cea de mai jos ramane pentru programe care nu au scurtatura in Start Menu sau pentru fisiere `.rdp` cu setari proprii.
 
 1. Butonul **+** (sau **New RemoteApp (advanced)...**) > alegi `.exe`-ul aplicatiei.
 2. Selectezi aplicatia in lista > butonul **Create Client Connection...**:
@@ -110,11 +141,11 @@ Setarile din fereastra Create Client Connection (adresa, optiunile RDP) se pastr
    - **Start with Windows**: On;
    - **Show icon on the taskbar**: On (iconita sta langa ceas, nu sub sageata);
    - **Use the connection settings from the .rdp file**: On. Accepti promptul de administrator. Fara asta, Windows (din aprilie 2026) debifeaza clipboard-ul, drive-urile si restul la fiecare pornire de aplicatie.
-3. Click pe iconita > **Open apps folder** > copiezi aici fisierele `.rdp` din VM.
+3. Adaugi VM-ul si aplicatiile lui din tray (2.4), sau: click pe iconita > **Open apps folder** > copiezi aici fisierele `.rdp` facute in VM.
 
 ### 2.2 Parola salvata
 
-1. Click pe iconita > **Credentials** > numele VM-ului (`save...`)
+1. Click pe iconita > sectiunea VM-ului > **VM settings** > **Save credentials...**
 2. Introduci utilizatorul si parola din VM > **Save**.
 
 De acum aplicatiile pornesc fara sa ceara parola.
@@ -126,7 +157,31 @@ De acum aplicatiile pornesc fara sa ceara parola.
 | pornesti o aplicatie | click pe iconita din tray > numele aplicatiei |
 | deschizi fisierele din VM | click pe iconita > **File Explorer** |
 | intri pe desktopul VM-ului | click pe iconita > **Full desktop** (ecran complet). Cu **One session per user** On preia sesiunea din consola VMware; cu wrapper si One session per user Off are sesiunea ei. |
-| schimbi parola salvata | Credentials > numele VM-ului (`change...`) |
+| inchizi sesiunea remote de pe un VM | sectiunea VM-ului > **Close session**. Daca VM-ul a raspuns o data la Refresh apps, intrebarea arata si ferestrele deschise in sesiune |
+| schimbi parola salvata | sectiunea VM-ului > **VM settings** > **Credentials: ... (change...)** |
+| adaugi sau scoti aplicatii din meniu | sectiunea VM-ului > **VM settings** > **Refresh apps...** |
+| schimbi clipboard, drive-uri, monitoare pentru aplicatiile adaugate din tray | sectiunea VM-ului > **VM settings** > **RDP options...** |
+
+Meniul are cate o sectiune pentru fiecare VM, cu numele lui si **online** / **offline**. Starea vine dintr-o verificare a portului Remote Desktop, facuta la 30 de secunde: **online** inseamna ca portul raspunde, nu ca aplicatiile sunt pornite. La un VM **offline**, tray-ul intreaba inainte sa incerce conectarea.
+
+Sub numele VM-ului poate aparea un rand **At the last check: ...** (Host Options nesalvat, wrapper oprit, limita RemoteApp setata, RemoteApp Tool mai vechi decat tray-ul). E starea citita la ultimul **Refresh apps** sau **Close session**, nu una in timp real.
+
+### 2.4 VM-uri si aplicatii adaugate din tray
+
+In VM trebuie doar: arhiva dezarhivata intreaga, RemoteApp Tool pornit o data si Host Options salvat cu **Allow any program** si **RemoteApp Tray entries** pe On.
+
+1. Click pe iconita > **Add VM...** > adresa VM-ului (nume sau IP) si portul (3389 daca nu l-ai schimbat) > **Add**.
+2. La intrebarea **Read the programs of the VM now?** raspunzi **Yes** (sau mai tarziu: **VM settings** > **Refresh apps...**).
+3. Se deschide pentru cateva secunde o conexiune Remote Desktop catre VM; in coltul din dreapta jos apare o fereastra de asteptare. In dialogul de conectare lasa **Drives** bifat: raspunsul VM-ului vine prin drive-urile host-ului.
+4. Apare lista programelor din Start Menu al VM-ului. Bifezi ce vrei in meniu > **Save**.
+
+Pentru fiecare program bifat, tray-ul scrie un fisier `.rdp` si iconita lui in folderul de aplicatii, intr-un subfolder cu numele VM-ului. Programul porneste dupa calea lui din VM, deci nu trebuie publicat in RemoteApp Tool.
+
+- **Refresh apps...** din nou: citeste lista la zi; ce debifezi dispare din meniu.
+- **RDP options...**: optiunile de conectare ale aplicatiilor adaugate din tray, ale lui File Explorer, Full desktop si Close session pentru acel VM. La Save, fisierele `.rdp` facute de tray se rescriu.
+- **Remove VM...**: sterge VM-ul din tray si intrarile facute din lista lui. In VM nu se schimba nimic.
+- Fisierele `.rdp` puse de tine in folderul de aplicatii raman neatinse si apar in aceeasi sectiune; daca ai acelasi program si de mana, si din lista, apare de doua ori pana stergi unul.
+- In lista nu apar aplicatiile din Microsoft Store si scurtaturile care nu duc la un `.exe`; pe acelea le publici din VM (1.4).
 
 ---
 
@@ -141,4 +196,7 @@ De acum aplicatiile pornesc fara sa ceara parola.
 | Aplicatiile remote se deconecteaza cand intri in consola VMware | E comportamentul fara wrapper; vezi 1.2. |
 | La pornirea Windows porneste o versiune veche de RemoteApp Tray | Porneste o data versiunea noua: de la 6.5.3.0, **Start with Windows** se muta singur pe copia pornita ultima. |
 | **File Explorer** sau **Close session** din tray nu face nimic sau da eroare | In VM, Host Options > **RemoteApp Tray entries** On > Save (Save trebuie dat o data cu versiunea 6.6.0.2 sau mai noua, ca sa apara intrarea pentru Close session). |
+| **Refresh apps** se termina cu "No answer from ..." | In VM: Host Options salvat cu versiunea 6.7.0.0 sau mai noua, randul **RemoteApp Tray entries** din Health check pe OK. Pe host: **Drives** bifat in dialogul de conectare. Daca o aplicatie a acelui VM era deja deschisa, sesiunea pastreaza redirectionarile cu care a pornit: **Close session**, apoi din nou **Refresh apps**. |
+| O aplicatie adaugata din tray nu porneste | In VM, Host Options > **Allow any program** On > Save. Daca programul a fost mutat sau dezinstalat in VM: **Refresh apps...** si bifeaza-l din nou. |
+| Un VM apare **offline** desi merge | Starea verifica doar portul Remote Desktop al adresei din tray. Verifica adresa si portul (Remove VM si Add VM din nou) si firewall-ul VM-ului; conectarea se poate incerca oricum, raspunzi **Yes** la intrebare. |
 | Vreau sa eliberez sesiunea ramasa in VM dupa ce am inchis aplicatiile | Tray > **Close session**. Inchide sesiunea remote de pe acel VM cu tot ce ruleaza in ea; lucrul nesalvat din aplicatiile remote se pierde. Consola VMware nu e afectata. Fara asta, sesiunea se inchide singura dupa limita din Host Options (2 ore). |

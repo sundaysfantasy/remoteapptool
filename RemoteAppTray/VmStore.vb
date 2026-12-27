@@ -108,13 +108,22 @@ Module VmStatus
         Threading.ThreadPool.QueueUserWorkItem(Sub(state)
                                                    Dim online = False
                                                    Try
-                                                       Using client As New TcpClient()
-                                                           Dim pending = client.BeginConnect(host, port, Nothing, Nothing)
-                                                           If pending.AsyncWaitHandle.WaitOne(2000) Then
-                                                               client.EndConnect(pending)
-                                                               online = client.Connected
-                                                           End If
-                                                       End Using
+                                                       ' Each address of the name with a socket of its own kind: a TcpClient
+                                                       ' made without one tries the IPv4 addresses only
+                                                       For Each address In Net.Dns.GetHostAddresses(host)
+                                                           Try
+                                                               Using client As New TcpClient(address.AddressFamily)
+                                                                   Dim pending = client.BeginConnect(address, port, Nothing, Nothing)
+                                                                   If pending.AsyncWaitHandle.WaitOne(2000) Then
+                                                                       client.EndConnect(pending)
+                                                                       online = client.Connected
+                                                                   End If
+                                                               End Using
+                                                           Catch
+                                                               ' Refused or unreachable on this address
+                                                           End Try
+                                                           If online Then Exit For
+                                                       Next
                                                    Catch
                                                        online = False
                                                    End Try

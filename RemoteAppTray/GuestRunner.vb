@@ -15,13 +15,16 @@ Public Class WaitWindow
         Text = "RemoteApp Tray"
         Font = UiFont(9)
         BackColor = WindowBack
-        StartPosition = FormStartPosition.CenterScreen
         FormBorderStyle = FormBorderStyle.FixedDialog
         MaximizeBox = False
         MinimizeBox = False
         ShowInTaskbar = True
-        TopMost = True
         ClientSize = New Size(Px(420), Px(130))
+        ' In the corner above the notification area and not on top of other windows: the dialogs
+        ' of Remote Desktop (connection, credentials, certificate) open in the middle of the screen
+        StartPosition = FormStartPosition.Manual
+        Dim area = Screen.PrimaryScreen.WorkingArea
+        Location = New Point(area.Right - Width - Px(16), area.Bottom - Height - Px(16))
 
         Dim message As New Label With {
             .Text = "Waiting for the answer of " & host & "..." & vbCrLf & "A Remote Desktop connection to the VM opens for a moment.",

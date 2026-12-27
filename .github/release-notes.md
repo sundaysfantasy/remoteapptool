@@ -1,6 +1,15 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.6.2.0:
+New in 6.7.0.0:
+- New program in the archive: RemoteApp Guest.exe. It runs in the VM without a window, started by RemoteApp Tray as a RemoteApp, and reports the programs of the Start Menu, the open windows and the state of the VM into a folder of the host through the redirected drives. It changes nothing in the VM. Keep it in the folder of RemoteApp Tool.exe (unpack the whole archive) and save Host Options once with this version.
+- RemoteApp Tray: Add VM and Refresh apps. The tray reads the programs of the VM, you tick the ones you want, and it writes their .rdp files and icons itself, in a subfolder per VM of the apps folder. These programs start by their path in the VM and need "Allow any program" in Host Options; nothing has to be published in RemoteApp Tool. RDP options per VM are edited on the host; Remove VM deletes the entries made from the list. .rdp files you put in the apps folder yourself keep working and are not touched.
+- RemoteApp Tray: the menu has one section per VM with online/offline (the Remote Desktop port, checked every 30 seconds in the background), icons next to the apps, and a "VM settings" submenu (Refresh apps, RDP options, credentials, Remove VM). A VM that did not answer the last check gets a question before connecting. Saved credentials moved into "VM settings".
+- RemoteApp Tray: Close session lists the windows open in the session before it asks, on a VM where RemoteApp Guest has answered before. A line under the VM name shows what the last report found not in order (Host Options never saved, wrapper off, RemoteApp limit set, older RemoteApp Tool).
+- Host Options: new "Health check" at the top. It reads the real state of the computer and has a Fix button per row: Remote Desktop, RemoteApp Tray entries, RDP wrapper, One session per user, session time limits, graphics adapter, Remote Desktop service recovery (restart on failure), sleep and hibernation, network adapter power saving, Microsoft Defender exclusion for the wrapper folder, and an optional "Keep version" that keeps Windows on the installed feature version (monthly updates still come). "Apply all" saves the recommended settings and fixes the rows; the wrapper and the Windows version stay as they are.
+- RemoteApp Tool opens Host Options by itself on a computer where it was never saved.
+- Create Client Connection: the .ico file is always written next to the .rdp file, so RemoteApp Tray shows the icon.
+
+6.6.2.0:
 - Host Options: new "Use the graphics adapter in remote sessions" (policy bEnumerateHWBeforeSW), on in the recommended settings. Remote sessions then draw with the graphics adapter instead of the Microsoft Basic Render Driver. On a computer where Host Options was already saved it is shown as it is set there; turn it on and save.
 
 6.6.1.0:

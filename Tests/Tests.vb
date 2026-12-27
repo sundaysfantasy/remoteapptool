@@ -587,11 +587,10 @@ Module TestProgram
         Dim slow = HostSystem.ReadSlowChecks()
         Console.WriteLine("   adapters with power saving: " & slow.PowerSavingAdapters & "; Defender exclusions readable: " & (slow.DefenderExclusions IsNot Nothing))
         Check(slow.PowerSavingAdapters >= 0, "the power setting of the network adapters can be read")
-        Dim diagnostic = HostSystem.RunPowerShell("$ProgressPreference='SilentlyContinue'; $pm = @(Get-NetAdapter -Physical | Get-NetAdapterPowerManagement | Where-Object { $_.AllowComputerToTurnOffDevice -eq 'Enabled' }); foreach ($p in $pm) { try { $p.AllowComputerToTurnOffDevice = 'Disabled'; $p | Set-NetAdapterPowerManagement -NoRestart -ErrorAction Stop; 'SET OK ' + $p.Name } catch { 'SET FAILED ' + ($_ | Out-String) } }; Get-NetAdapter -Physical | Get-NetAdapterPowerManagement | Format-List Name,AllowComputerToTurnOffDevice; Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | ForEach-Object { $v = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($v.DriverDesc) { 'REG ' + $v.DriverDesc + ' PnPCapabilities=' + $v.PnPCapabilities } }")
-        Console.WriteLine(diagnostic.Output)
         HostSystem.DisableNetworkPowerSaving()
         Dim after = HostSystem.ReadSlowChecks()
         Console.WriteLine("   adapters with power saving after the fix: " & after.PowerSavingAdapters)
+        CheckEqual("0", after.PowerSavingAdapters.ToString(), "no network adapter is left with power saving after the fix")
         If slow.DefenderExclusions IsNot Nothing Then
             Dim folder = "C:\RemoteApp Tool Test Folder"
             HostSystem.AddDefenderExclusion(folder)
