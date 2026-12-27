@@ -566,12 +566,23 @@ Module TestProgram
         HostSystem.ReadSleep(standby, hibernate)
         Console.WriteLine("   sleep before: standby=" & standby & " hibernate=" & hibernate)
         Check(standby >= 0 AndAlso hibernate >= 0, "the power plan can be read")
+        ' Start from a computer that does sleep, so the fix has something to change
+        Dim system32 = Environment.SystemDirectory
+        HostSystem.RunHidden(IO.Path.Combine(system32, "powercfg.exe"), "/change standby-timeout-ac 30")
+        HostSystem.ReadSleep(standby, hibernate)
+        Console.WriteLine("   sleep set for the test: standby=" & standby & " hibernate=" & hibernate)
+        CheckEqual("1800", standby.ToString(), "a sleep time set with powercfg is read back in seconds")
+        CheckEqual("Attention", HostHealth.Sleep(standby, hibernate).State.ToString(), "sleep row asks for attention while the computer sleeps")
         HostSystem.NeverSleep()
         HostSystem.ReadSleep(standby, hibernate)
         CheckEqual("0|0", standby & "|" & hibernate, "after the fix the computer never sleeps or hibernates")
         CheckEqual("Ok", HostHealth.Sleep(standby, hibernate).State.ToString(), "sleep row is OK after the fix")
 
         Console.WriteLine("   service recovery before: " & HostHealth.RestartsOnFailure(HostSystem.ReadFailureActions()))
+        ' Start from a service without recovery actions
+        Dim cleared = HostSystem.RunHidden(IO.Path.Combine(system32, "sc.exe"), "failure TermService reset= 0 actions= " & ChrW(34) & ChrW(34))
+        Console.WriteLine("   recovery cleared for the test: exit " & cleared.ExitCode & ", restarts=" & HostHealth.RestartsOnFailure(HostSystem.ReadFailureActions()))
+        Check(Not HostHealth.RestartsOnFailure(HostSystem.ReadFailureActions()), "a service without recovery actions is seen as such")
         HostSystem.SetServiceRecovery()
         Check(HostHealth.RestartsOnFailure(HostSystem.ReadFailureActions()), "after the fix the Remote Desktop service restarts on failure")
 

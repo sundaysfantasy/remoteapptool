@@ -857,8 +857,10 @@ Public Class RemoteAppHostOptions
         End Sub
     End Class
 
-    ''' <summary>Switches TermService between the wrapper and termsrv.dll and restarts it.</summary>
-    ''' <summary>Returns False when the service was left on, or put back to, the previous DLL.</summary>
+    ''' <summary>
+    ''' Switches TermService between the wrapper and termsrv.dll and restarts it.
+    ''' Returns False when the service was left on, or put back to, the previous DLL.
+    ''' </summary>
     Private Function SaveWrapper(enabled As Boolean) As Boolean
         If enabled AndAlso WrapperDll Is Nothing Then Return True
         Dim answer = MessageBox.Show("The Remote Desktop service will restart now. All remote sessions and apps on this computer are disconnected." & vbCrLf & vbCrLf & "Continue?",
