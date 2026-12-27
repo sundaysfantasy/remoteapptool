@@ -16,6 +16,8 @@ Module RdpConnections
 
     ' Name of the RemoteApp that RemoteApp Tool publishes on the VM for File Explorer (Host Options)
     Public Const ExplorerAppName As String = "RemoteAppToolExplorer"
+    ' Name of the RemoteApp that RemoteApp Tool publishes on the VM for "Close session" (logoff.exe)
+    Public Const LogoffAppName As String = "RemoteAppToolLogoff"
 
     Public ReadOnly Property MstscPath As String
         Get
@@ -115,6 +117,19 @@ Module RdpConnections
         lines.Add("remoteapplicationname:s:File Explorer")
         If Not lines.Any(Function(x) x.ToLowerInvariant().StartsWith("disableremoteappcapscheck:")) Then lines.Add("disableremoteappcapscheck:i:1")
         StartRdp(TempRdpPath("File Explorer", host), lines)
+    End Sub
+
+    ''' <summary>
+    ''' Logs off the remote session of the user on the VM: runs logoff.exe as a RemoteApp, in the
+    ''' session the connection lands in (needs "RemoteApp Tray entries" in Host Options).
+    ''' </summary>
+    Public Sub LaunchLogoff(host As String, template As RdpApp)
+        Dim lines = BaseLines(host, template)
+        lines.Add("remoteapplicationmode:i:1")
+        lines.Add("remoteapplicationprogram:s:||" & LogoffAppName)
+        lines.Add("remoteapplicationname:s:Close session")
+        If Not lines.Any(Function(x) x.ToLowerInvariant().StartsWith("disableremoteappcapscheck:")) Then lines.Add("disableremoteappcapscheck:i:1")
+        StartRdp(TempRdpPath("Close session", host), lines)
     End Sub
 
     ''' <summary>Full desktop of the VM, full screen.</summary>

@@ -1,6 +1,9 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.6.0.1:
+New in 6.6.0.2:
+- RemoteApp Tray: "Close session" for each VM logs off the remote session on it (logoff.exe run as a RemoteApp), after a confirmation. Needs Host Options > RemoteApp Tray entries saved once with this version in the VM.
+
+6.6.0.1:
 - Host Options: "Log off RemoteApp sessions after" is no longer recommended (Not configured). In a test on Windows 11 26200, with 30 seconds it also logged off sessions cut off with TIA Portal or cmd open, 30 seconds after the connection was lost. Only "End disconnected sessions after" (2 hours) remains recommended. Computers saved with the earlier recommendations show the new values with a note; press Save to write them.
 
 6.6.0.0:

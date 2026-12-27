@@ -75,7 +75,7 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 | Disconnect idle sessions after | Never | aplicatiile nu se deconecteaza cand nu lucrezi in ele |
 | Log off when a time limit is reached | Off | sesiunea se deconecteaza, nu se inchide fortat |
 | One session per user | Off cu wrapper, On fara | cu wrapper, consola si aplicatiile au sesiuni separate; fara wrapper, Full desktop preia sesiunea din consola VMware |
-| RemoteApp Tray entries | On | fara ea nu merge **File Explorer** din tray-ul de pe host |
+| RemoteApp Tray entries | On | fara ea nu merg **File Explorer** si **Close session** din tray-ul de pe host |
 | Use RDP Wrapper | On (daca e instalat) | consola si aplicatiile remote au sesiuni separate |
 | Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
 | Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
@@ -139,4 +139,5 @@ De acum aplicatiile pornesc fara sa ceara parola.
 | Bara de limba ramane pe ecran dupa ce inchizi aplicatia | In VM, Host Options > **Hide the language bar** On; apoi inchide `mstsc.exe` din Task Manager pe host o data. |
 | Aplicatiile remote se deconecteaza cand intri in consola VMware | E comportamentul fara wrapper; vezi 1.2. |
 | La pornirea Windows porneste o versiune veche de RemoteApp Tray | Porneste o data versiunea noua: de la 6.5.3.0, **Start with Windows** se muta singur pe copia pornita ultima. |
-| **File Explorer** din tray nu face nimic sau da eroare | In VM, Host Options > **RemoteApp Tray entries** On > Save. |
+| **File Explorer** sau **Close session** din tray nu face nimic sau da eroare | In VM, Host Options > **RemoteApp Tray entries** On > Save (Save trebuie dat o data cu versiunea 6.6.0.2 sau mai noua, ca sa apara intrarea pentru Close session). |
+| Vreau sa eliberez sesiunea ramasa in VM dupa ce am inchis aplicatiile | Tray > **Close session**. Inchide sesiunea remote de pe acel VM cu tot ce ruleaza in ea; lucrul nesalvat din aplicatiile remote se pierde. Consola VMware nu e afectata. Fara asta, sesiunea se inchide singura dupa limita din Host Options (2 ore). |

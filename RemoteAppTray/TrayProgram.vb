@@ -122,6 +122,9 @@ Public Class TrayProgram
             Menu.Items.Add(New ToolStripMenuItem("Full desktop" & suffix, Nothing, Sub(s, e) RunSafe(Sub() LaunchDesktop(h, template))) With {
                 .ToolTipText = "Without RDP Wrapper in the VM this takes over the session of the VMware console."
             })
+            Menu.Items.Add(New ToolStripMenuItem("Close session" & suffix, Nothing, Sub(s, e) RunSafe(Sub() CloseSession(h, template))) With {
+                .ToolTipText = "Logs off the remote session on the VM and closes the remote apps in it."
+            })
         Next
 
         ' Saved credentials per VM
@@ -149,6 +152,13 @@ Public Class TrayProgram
                                                                                                End Sub)))
         Menu.Items.Add(New ToolStripMenuItem("Settings...", Nothing, Sub(s, e) ShowSettings()))
         Menu.Items.Add(New ToolStripMenuItem("Exit", Nothing, Sub(s, e) ExitTray()))
+    End Sub
+
+    Private Sub CloseSession(host As String, template As RdpApp)
+        Dim answer = MessageBox.Show("Close the remote session on " & host & "?" & vbCrLf & vbCrLf &
+                                     "The remote apps open on it are closed and unsaved work in them is lost. The session of the VMware console is not affected.",
+                                     "RemoteApp Tray", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+        If answer = DialogResult.OK Then LaunchLogoff(host, template)
     End Sub
 
     Private Sub EditCredentials(host As String, user As String)

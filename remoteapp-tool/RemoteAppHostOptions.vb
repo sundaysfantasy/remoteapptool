@@ -153,7 +153,7 @@ Public Class RemoteAppHostOptions
         CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session. On without the RDP wrapper, off with it.", SingleSessionToggle))
 
         LogoffFromTrayToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes a hidden File Explorer entry (explorer.exe), used by RemoteApp Tray on the host.", LogoffFromTrayToggle))
+        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes two hidden entries used by RemoteApp Tray on the host: File Explorer (explorer.exe) and Close session (logoff.exe).", LogoffFromTrayToggle))
 
         ' Multiple sessions
         CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
@@ -437,9 +437,10 @@ Public Class RemoteAppHostOptions
     End Function
 
     Private Sub SaveLogoffEntry(enabled As Boolean)
-        ' Entries of earlier versions, no longer used by RemoteApp Tray
-        SaveHiddenEntry(LogoffAppName, "", "", "", False)
+        ' Entry of earlier versions, no longer used by RemoteApp Tray
         SaveHiddenEntry(DisconnectAppName, "", "", "", False)
+        ' "Close session" in RemoteApp Tray: logoff.exe without arguments logs off the session it runs in
+        SaveHiddenEntry(LogoffAppName, "Close session (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "logoff.exe"), "", enabled)
         ' Explorer always opens a window on This PC, so it does not try to start as the shell of the session
         SaveHiddenEntry(ExplorerAppName, "File Explorer (RemoteApp Tray)", IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", enabled)
     End Sub
