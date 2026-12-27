@@ -156,7 +156,7 @@ Public Class RemoteAppHostOptions
         CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session. On without the RDP wrapper, off with it.", SingleSessionToggle))
 
         LogoffFromTrayToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes the hidden entries used by RemoteApp Tray on the host: File Explorer (explorer.exe), Close session (logoff.exe) and RemoteApp Guest, which reports the programs and the open windows of this computer.", LogoffFromTrayToggle))
+        CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes the hidden entries used by RemoteApp Tray on the host: File Explorer (explorer.exe) and Close session (logoff.exe).", LogoffFromTrayToggle))
 
         ' Multiple sessions
         CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
@@ -421,6 +421,10 @@ Public Class RemoteAppHostOptions
 
     Private Class HealthRow
         Public Id As String
+        Public Title As String
+        ' What fixing the row changes, in plain words; shown when the change is offered
+        Public ChangeText As String
+        Public NeedsRestart As Boolean
         Public Card As Card
         Public Button As Button
         Public Fix As Action
@@ -434,6 +438,8 @@ Public Class RemoteAppHostOptions
     Private SlowHealthWaiting As HostSystem.SlowChecks
     ' What the button of the Windows version row does: 0 = nothing, 1 = keep the version, 2 = release it
     Private PinAction As Integer
+    ' True while the state is read for the changes offered at start: the slow checks are handed in
+    Private SkipSlowHealth As Boolean
 
     Private Sub BuildHealthSection()
         CardFlow.Controls.Add(MakeSectionHeader("Health check"))
@@ -441,36 +447,59 @@ Public Class RemoteAppHostOptions
         AddHandler applyAll.Click, Sub(s, e) ApplyAllRecommended()
         CardFlow.Controls.Add(MakeSettingCard("Apply everything recommended", "Saves the recommended settings of this window and fixes the rows below. The RDP wrapper and the Windows version are left as they are. A row is fixed at once; the switches further down are written when you press Save.", applyAll))
 
-        AddHealthRow("rdp", "Remote Desktop", True, Sub() SetTerminalServerValue("fDenyTSConnections", 0))
-        AddHealthRow("entries", "RemoteApp Tray entries", True, Sub()
-                                                                    Using allowList = Registry.LocalMachine.CreateSubKey(AllowListKey)
-                                                                        allowList.SetValue("fDisabledAllowList", 1, RegistryValueKind.DWord)
-                                                                    End Using
-                                                                    SaveLogoffEntry(True)
-                                                                End Sub)
-        AddHealthRow("wrapper", "RDP wrapper", False, Nothing)
-        AddHealthRow("session", "One session per user", True, Sub() SetTerminalServerValue("fSingleSessionPerUser", If(HostRules.OneSessionRecommended(WrapperWasOn), 1, 0)))
-        AddHealthRow("limits", "Session time limits", True, Sub()
-                                                                Using policy = Registry.LocalMachine.CreateSubKey(PolicyKeyPath)
-                                                                    policy.SetValue("MaxDisconnectionTime", HostRules.RecommendedDisconnectedMs, RegistryValueKind.DWord)
-                                                                    policy.DeleteValue("RemoteAppLogoffTimeLimit", False)
-                                                                End Using
-                                                            End Sub)
-        AddHealthRow("graphics", "Graphics adapter in remote sessions", True, Sub()
-                                                                                  Using policy = Registry.LocalMachine.CreateSubKey(PolicyKeyPath)
-                                                                                      policy.SetValue("bEnumerateHWBeforeSW", 1, RegistryValueKind.DWord)
-                                                                                  End Using
-                                                                              End Sub)
-        AddHealthRow("recovery", "Remote Desktop service recovery", True, Sub() HostSystem.SetServiceRecovery())
-        AddHealthRow("sleep", "Sleep and hibernation", True, Sub() HostSystem.NeverSleep())
-        AddHealthRow("nic", "Network adapter power saving", True, Sub() HostSystem.DisableNetworkPowerSaving())
-        AddHealthRow("defender", "Microsoft Defender and the RDP wrapper", True, Sub()
-                                                                                     If WrapperDll IsNot Nothing Then HostSystem.AddDefenderExclusion(IO.Path.GetDirectoryName(WrapperDll))
-                                                                                 End Sub)
-        AddHealthRow("pin", "Windows version", False, Sub()
-                                                          Dim version = HostSystem.ReadWindowsVersion()
-                                                          If version.TargetEnabled Then HostSystem.UnpinWindowsVersion() Else HostSystem.PinWindowsVersion(version)
-                                                      End Sub)
+        AddHealthRow("rdp", "Remote Desktop", "Allow Remote Desktop connections to this computer. Without it no remote app can start.",
+                     Sub() SetTerminalServerValue("fDenyTSConnections", 0))
+        AddHealthRow("entries", "RemoteApp Tray entries", "Let any program of this computer be started as a remote app ('Allow any program'), and add the entries for File Explorer and Close session. RemoteApp Tray needs them for the apps you add from it.",
+                     Sub()
+                         Using allowList = Registry.LocalMachine.CreateSubKey(AllowListKey)
+                             allowList.SetValue("fDisabledAllowList", 1, RegistryValueKind.DWord)
+                         End Using
+                         SaveLogoffEntry(True)
+                     End Sub)
+        AddHealthRow("guest", "RemoteApp Guest service", "Install a small Windows service that starts with this computer and tells RemoteApp Tray which programs are here and what state the computer is in. It only reads. It listens on one network port, opened in the firewall for this service alone; RemoteApp Tray must sign in to it with the user and password of this computer.",
+                     Sub() HostSystem.InstallGuestService(GuestExePath()))
+        AddHealthRow("wrapper", "RDP wrapper", "", Nothing, inApplyAll:=False)
+        AddHealthRow("session", "One session per user", "Set 'One session per user' the way that fits the RDP wrapper: off with it, on without it.",
+                     Sub() SetTerminalServerValue("fSingleSessionPerUser", If(HostRules.OneSessionRecommended(WrapperWasOn), 1, 0)))
+        AddHealthRow("limits", "Session time limits", "Keep a disconnected session for 2 hours, then end it, and remove the separate RemoteApp limit. A session cut off with apps open can be reconnected to for 2 hours; an empty one does not stay forever.",
+                     Sub()
+                         Using policy = Registry.LocalMachine.CreateSubKey(PolicyKeyPath)
+                             policy.SetValue("MaxDisconnectionTime", HostRules.RecommendedDisconnectedMs, RegistryValueKind.DWord)
+                             policy.DeleteValue("RemoteAppLogoffTimeLimit", False)
+                         End Using
+                     End Sub)
+        AddHealthRow("graphics", "Graphics adapter in remote sessions", "Let remote apps draw with the graphics adapter of this computer instead of the slower software renderer. Applies to sessions started afterwards.",
+                     Sub()
+                         Using policy = Registry.LocalMachine.CreateSubKey(PolicyKeyPath)
+                             policy.SetValue("bEnumerateHWBeforeSW", 1, RegistryValueKind.DWord)
+                         End Using
+                     End Sub)
+        AddHealthRow("uac", "Administrator prompts", "Show administrator prompts (UAC) on the normal desktop, so they are visible in remote apps. Otherwise the prompt stays invisible and the app seems to hang.",
+                     Sub()
+                         Using uac = Registry.LocalMachine.CreateSubKey(UacKey)
+                             uac.SetValue("PromptOnSecureDesktop", 0, RegistryValueKind.DWord)
+                         End Using
+                     End Sub)
+        AddHealthRow("langbar", "Language bar", "Hide the language bar of this computer, so it does not appear on the screen of the host.",
+                     Sub()
+                         Using lang = Registry.CurrentUser.CreateSubKey(LangBarKey)
+                             lang.SetValue("ShowStatus", 3, RegistryValueKind.DWord)
+                         End Using
+                     End Sub)
+        AddHealthRow("recovery", "Remote Desktop service recovery", "Have Windows restart the Remote Desktop service by itself if it stops unexpectedly.",
+                     Sub() HostSystem.SetServiceRecovery())
+        AddHealthRow("sleep", "Sleep and hibernation", "Stop this computer from going to sleep or hibernating by itself; remote apps are cut off when it does.",
+                     Sub() HostSystem.NeverSleep())
+        AddHealthRow("nic", "Network adapter power saving", "Stop Windows from turning off the network adapter to save power; the connection drops when it does. Takes effect after Windows is restarted.",
+                     Sub() HostSystem.DisableNetworkPowerSaving(), needsRestart:=True)
+        AddHealthRow("defender", "Microsoft Defender and the RDP wrapper", "Tell Microsoft Defender not to scan the folder of the RDP wrapper, so it does not remove the wrapper files.",
+                     Sub()
+                         If WrapperDll IsNot Nothing Then HostSystem.AddDefenderExclusion(IO.Path.GetDirectoryName(WrapperDll))
+                     End Sub)
+        AddHealthRow("pin", "Windows version", "", Sub()
+                                                       Dim version = HostSystem.ReadWindowsVersion()
+                                                       If version.TargetEnabled Then HostSystem.UnpinWindowsVersion() Else HostSystem.PinWindowsVersion(version)
+                                                   End Sub, inApplyAll:=False)
     End Sub
 
     Private Sub SetTerminalServerValue(name As String, value As Integer)
@@ -479,8 +508,8 @@ Public Class RemoteAppHostOptions
         End Using
     End Sub
 
-    Private Sub AddHealthRow(id As String, title As String, inApplyAll As Boolean, fix As Action)
-        Dim row As New HealthRow With {.Id = id, .Fix = fix, .InApplyAll = inApplyAll}
+    Private Sub AddHealthRow(id As String, title As String, changeText As String, fix As Action, Optional inApplyAll As Boolean = True, Optional needsRestart As Boolean = False)
+        Dim row As New HealthRow With {.Id = id, .Title = title, .ChangeText = changeText, .Fix = fix, .InApplyAll = inApplyAll, .NeedsRestart = needsRestart}
         row.Button = MakeButton("...")
         row.Button.Enabled = False
         row.Card = MakeSettingCard(title, "Checking...", row.Button)
@@ -489,6 +518,103 @@ Public Class RemoteAppHostOptions
         HealthRows.Add(row)
         CardFlow.Controls.Add(row.Card)
     End Sub
+
+#Region "Changes offered when RemoteApp Tool starts"
+
+    Private Const DeclinedValue As String = "DeclinedChanges"
+
+    ''' <summary>The rows the user unticked before; they are not offered again by themselves.</summary>
+    Public Shared Function ReadDeclined() As List(Of String)
+        Try
+            Using key = Registry.LocalMachine.OpenSubKey(ToolKeyPath, False)
+                If key IsNot Nothing Then
+                    Dim value = TryCast(key.GetValue(DeclinedValue), String())
+                    If value IsNot Nothing Then Return New List(Of String)(value)
+                End If
+            End Using
+        Catch
+        End Try
+        Return New List(Of String)
+    End Function
+
+    Private Shared Sub WriteDeclined(ids As IEnumerable(Of String))
+        Using key = Registry.LocalMachine.CreateSubKey(ToolKeyPath)
+            key.SetValue(DeclinedValue, ids.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), RegistryValueKind.MultiString)
+        End Using
+    End Sub
+
+    Private Shared Sub SetDeclined(id As String, declined As Boolean)
+        Try
+            Dim list = ReadDeclined()
+            list.RemoveAll(Function(x) String.Equals(x, id, StringComparison.OrdinalIgnoreCase))
+            If declined Then list.Add(id)
+            WriteDeclined(list)
+        Catch
+        End Try
+    End Sub
+
+    ''' <summary>
+    ''' Reads the state of this computer and returns the changes to offer: every row that needs
+    ''' attention and can be fixed. Rows refused before come unticked. The list is empty when
+    ''' nothing new needs a decision. slow = the two checks read with PowerShell.
+    ''' </summary>
+    Friend Function PendingChanges(slow As HostSystem.SlowChecks) As List(Of PendingChange)
+        SkipSlowHealth = True
+        Try
+            SetValues()
+        Finally
+            SkipSlowHealth = False
+        End Try
+        ShowSlowHealth(slow)
+        Dim declined = ReadDeclined()
+        Dim attention = HealthRows.Where(Function(r) r.Fix IsNot Nothing AndAlso r.InApplyAll AndAlso r.Result IsNot Nothing AndAlso r.Result.State = HostHealth.HealthState.Attention).ToList()
+        Dim result As New List(Of PendingChange)
+        If HostHealth.RowsToOffer(attention.Select(Function(r) r.Id), declined).Count = 0 Then Return result
+        For Each r In attention
+            result.Add(New PendingChange With {
+                .Id = r.Id, .Title = r.Title, .ChangeText = r.ChangeText, .Found = r.Result.Detail, .NeedsRestart = r.NeedsRestart,
+                .Ticked = Not declined.Contains(r.Id, StringComparer.OrdinalIgnoreCase)})
+        Next
+        Return result
+    End Function
+
+    ''' <summary>
+    ''' Applies the ticked changes and remembers the unticked ones as refused. Returns what failed;
+    ''' needsRestart tells whether an applied change takes effect only after Windows restarts.
+    ''' </summary>
+    Public Function ApplyChanges(changes As IEnumerable(Of PendingChange), ByRef needsRestart As Boolean) As List(Of String)
+        Dim failed As New List(Of String)
+        Dim declined = ReadDeclined()
+        needsRestart = False
+        For Each change In changes
+            Dim id = change.Id
+            declined.RemoveAll(Function(x) String.Equals(x, id, StringComparison.OrdinalIgnoreCase))
+            If Not change.Ticked Then
+                declined.Add(id)
+                Continue For
+            End If
+            Dim r = Row(id)
+            If r Is Nothing OrElse r.Fix Is Nothing Then Continue For
+            Try
+                r.Fix()
+                If r.NeedsRestart Then needsRestart = True
+            Catch ex As Exception
+                failed.Add(r.Title & ": " & ex.Message)
+            End Try
+        Next
+        Try
+            WriteDeclined(declined)
+            ' A computer set up this way counts as saved, with the limits now its own
+            Using toolKey = Registry.LocalMachine.CreateSubKey(ToolKeyPath)
+                If Convert.ToInt32(toolKey.GetValue("HostOptionsSaved", 0)) < HostRules.CurrentSavedLevel Then toolKey.SetValue("HostOptionsSaved", HostRules.CurrentSavedLevel, RegistryValueKind.DWord)
+            End Using
+        Catch ex As Exception
+            failed.Add(ex.Message)
+        End Try
+        Return failed
+    End Function
+
+#End Region
 
     Private Function Row(id As String) As HealthRow
         Return HealthRows.Find(Function(r) r.Id = id)
@@ -499,7 +625,11 @@ Public Class RemoteAppHostOptions
         r.Result = result
         r.Card.DescLabel.Text = result.Detail
         r.Card.Modified = (result.State = HostHealth.HealthState.Attention)
-        If id = "pin" Then
+        If id = "guest" AndAlso result.State = HostHealth.HealthState.Ok Then
+            ' Installed and in order: the button takes the service off again
+            r.Button.Text = "Remove"
+            r.Button.Enabled = True
+        ElseIf id = "pin" Then
             ' Optional in both directions: the button keeps or releases the version
             r.Button.Text = If(PinAction = 2, "Release", If(PinAction = 1, "Keep version", "-"))
             r.Button.Enabled = PinAction <> 0
@@ -559,9 +689,12 @@ Public Class RemoteAppHostOptions
         ShowHealth("entries", HostHealth.TrayEntries(
                    ReadDword(lm, AllowListKey, "fDisabledAllowList", 0) = 1,
                    ReadText(lm, applications & ExplorerAppName, "Path") <> "",
-                   ReadText(lm, applications & LogoffAppName, "Path") <> "",
-                   ReadText(lm, applications & GuestData.GuestAppName, "Path"),
-                   GuestExePath(), IO.File.Exists(GuestExePath())))
+                   ReadText(lm, applications & LogoffAppName, "Path") <> ""))
+        Dim guest = HostSystem.ReadGuestService(GuestExePath())
+        ShowHealth("guest", HostHealth.GuestService(guest.SourceVersion, guest.Installed, guest.ImagePath, HostSystem.GuestImagePath(),
+                                                    guest.InstalledVersion, guest.Running, guest.FirewallOpen, guest.Port))
+        ShowHealth("uac", HostHealth.AdminPrompts(ReadDword(lm, UacKey, "PromptOnSecureDesktop", 1)))
+        ShowHealth("langbar", HostHealth.LanguageBar(ReadDword(Registry.CurrentUser, LangBarKey, "ShowStatus", 4)))
         ShowHealth("wrapper", HostHealth.Wrapper(WrapperDll IsNot Nothing, WrapperWasOn, TermsrvVersion()))
         ShowHealth("session", HostHealth.OneSession(WrapperWasOn, ReadDword(lm, TerminalServerKey, "fSingleSessionPerUser", 1) = 1))
         ShowHealth("limits", HostHealth.SessionLimits(ReadDword(lm, PolicyKeyPath, "MaxDisconnectionTime", -1), ReadDword(lm, PolicyKeyPath, "RemoteAppLogoffTimeLimit", -1)))
@@ -585,6 +718,7 @@ Public Class RemoteAppHostOptions
         SlowHealth = Nothing
         SlowHealthWaiting = Nothing
         SlowHealthRun += 1
+        If SkipSlowHealth Then Return
         Dim run = SlowHealthRun
         Threading.ThreadPool.QueueUserWorkItem(Sub(state)
                                                    Dim checks = HostSystem.ReadSlowChecks()
@@ -625,15 +759,37 @@ Public Class RemoteAppHostOptions
 
     Private Sub RunFix(r As HealthRow)
         If r.Fix Is Nothing Then Return
+        Dim removeGuest = (r.Id = "guest" AndAlso r.Result IsNot Nothing AndAlso r.Result.State = HostHealth.HealthState.Ok)
+        If removeGuest AndAlso MessageBox.Show("Remove the RemoteApp Guest service from this computer?" & vbCrLf & vbCrLf & "RemoteApp Tray will no longer be able to read the programs and the state of this computer. Apps already added keep working.",
+                                               "Host Options", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) <> DialogResult.OK Then Return
         Cursor = Cursors.WaitCursor
         Try
-            r.Fix()
+            If removeGuest Then
+                HostSystem.RemoveGuestService()
+                ' Taken off on purpose: not offered again when RemoteApp Tool starts
+                SetDeclined("guest", True)
+            Else
+                r.Fix()
+                SetDeclined(r.Id, False)
+            End If
         Catch ex As Exception
             MessageBox.Show(r.Card.TitleLabel.Text & " could not be changed:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Finally
             Cursor = Cursors.Default
         End Try
         ReloadAll()
+        If r.NeedsRestart AndAlso Not removeGuest Then AskRestart(Me)
+    End Sub
+
+    ''' <summary>Asks whether to restart Windows now, after a change that needs it.</summary>
+    Public Shared Sub AskRestart(owner As IWin32Window)
+        If MessageBox.Show(owner, "A change takes effect only after Windows is restarted." & vbCrLf & vbCrLf & "Restart Windows now? Save your work first; remote apps on this computer are closed.",
+                           "RemoteApp Tool", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
+        Try
+            HostSystem.RestartWindows()
+        Catch ex As Exception
+            MessageBox.Show(owner, "Windows could not be restarted from here: " & ex.Message & vbCrLf & vbCrLf & "Restart it from the Start menu.", "RemoteApp Tool", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End Try
     End Sub
 
     ''' <summary>
@@ -717,9 +873,8 @@ Public Class RemoteAppHostOptions
         SaveHiddenEntry(LogoffAppName, "Close session (RemoteApp Tray)", IO.Path.Combine(Environment.SystemDirectory, "logoff.exe"), "", enabled)
         ' Explorer always opens a window on This PC, so it does not try to start as the shell of the session
         SaveHiddenEntry(ExplorerAppName, "File Explorer (RemoteApp Tray)", IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", enabled)
-        ' RemoteApp Guest: started by RemoteApp Tray with its own arguments (what to report and where)
-        Dim guest = GuestExePath()
-        SaveHiddenEntry(GuestData.GuestAppName, "RemoteApp Guest (RemoteApp Tray)", guest, "", enabled AndAlso IO.File.Exists(guest), True)
+        ' Entry of 6.7.0.0, when RemoteApp Guest was started as a RemoteApp; it is a service now
+        SaveHiddenEntry(GuestData.GuestAppName, "", "", "", False)
     End Sub
 
     ''' <summary>RemoteApp Guest is delivered in the folder of RemoteApp Tool.</summary>

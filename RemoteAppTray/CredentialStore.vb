@@ -70,6 +70,20 @@ Module CredentialStore
         CredDelete(TargetFor(host), CRED_TYPE_GENERIC, 0)
     End Sub
 
+    ''' <summary>Reads the saved user name and password for the host; False when there are none.</summary>
+    Public Function Read(host As String, ByRef userName As String, ByRef password As String) As Boolean
+        Dim ptr As IntPtr
+        If Not CredRead(TargetFor(host), CRED_TYPE_GENERIC, 0, ptr) Then Return False
+        Try
+            Dim c = CType(Marshal.PtrToStructure(ptr, GetType(CREDENTIAL)), CREDENTIAL)
+            userName = If(c.UserName, "")
+            password = If(c.CredentialBlob = IntPtr.Zero OrElse c.CredentialBlobSize <= 0, "", Marshal.PtrToStringUni(c.CredentialBlob, c.CredentialBlobSize \ 2))
+            Return True
+        Finally
+            CredFree(ptr)
+        End Try
+    End Function
+
     ''' <summary>Returns the saved user name for the host, or Nothing when there is none.</summary>
     Public Function SavedUser(host As String) As String
         Dim ptr As IntPtr

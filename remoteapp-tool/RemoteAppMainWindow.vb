@@ -31,15 +31,46 @@ Public Class RemoteAppMainWindow
         AddSysMenuItems()
         ReloadApps()
 
-        ' A computer where Host Options was never saved: open it, with the recommended settings selected
+        OfferChanges()
+    End Sub
+
+    ''' <summary>
+    ''' Reads the state of this computer in the background and, when something is not set as
+    ''' remote apps need and was not refused before, offers the changes with a tick each.
+    ''' </summary>
+    Private Sub OfferChanges()
+        Threading.ThreadPool.QueueUserWorkItem(Sub(state)
+                                                   Try
+                                                       Dim slow = HostSystem.ReadSlowChecks()
+                                                       If IsDisposed OrElse Not IsHandleCreated Then Return
+                                                       BeginInvoke(New Action(Sub() ShowChanges(slow)))
+                                                   Catch
+                                                       ' The window was closed meanwhile
+                                                   End Try
+                                               End Sub)
+    End Sub
+
+    Private Sub ShowChanges(slow As HostSystem.SlowChecks)
         Try
-            If RemoteAppHostOptions.SavedLevel() = 0 Then
-                BeginInvoke(New Action(Sub()
-                                           RemoteAppHostOptions.SetValues()
-                                           RemoteAppHostOptions.ShowDialog()
-                                       End Sub))
+            Dim changes = RemoteAppHostOptions.PendingChanges(slow)
+            If changes.Count = 0 Then Return
+            Using window As New PendingChangesWindow(changes)
+                If window.ShowDialog(Me) <> DialogResult.OK Then Return
+            End Using
+            Dim needsRestart As Boolean
+            Cursor = Cursors.WaitCursor
+            Dim failed As List(Of String)
+            Try
+                failed = RemoteAppHostOptions.ApplyChanges(changes, needsRestart)
+            Finally
+                Cursor = Cursors.Default
+            End Try
+            If failed.Count > 0 Then
+                MessageBox.Show(Me, "Not everything could be changed:" & vbCrLf & vbCrLf & String.Join(vbCrLf, failed.ToArray()) & vbCrLf & vbCrLf & "The rest was applied. See Tools > Host Options > Health check.", "RemoteApp Tool", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             End If
-        Catch
+            If needsRestart Then RemoteAppHostOptions.AskRestart(Me)
+        Catch ex As Exception
+            MessageBox.Show(Me, "The state of this computer could not be checked: " & ex.Message, "RemoteApp Tool", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
     End Sub
 

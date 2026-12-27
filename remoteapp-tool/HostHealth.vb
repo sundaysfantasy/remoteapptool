@@ -27,22 +27,59 @@ Public NotInheritable Class HostHealth
         Return Make(HealthState.Attention, "Remote Desktop connections to this computer are turned off.")
     End Function
 
-    ''' <summary>The entries RemoteApp Tray starts on this computer, and the right to start them.</summary>
-    Public Shared Function TrayEntries(allowAnyProgram As Boolean, explorerEntry As Boolean, logoffEntry As Boolean,
-                                guestEntryPath As String, guestExpectedPath As String, guestExeExists As Boolean) As HealthResult
+    ''' <summary>The entries RemoteApp Tray starts on this computer, and the right to start programs by their path.</summary>
+    Public Shared Function TrayEntries(allowAnyProgram As Boolean, explorerEntry As Boolean, logoffEntry As Boolean) As HealthResult
         Dim missing As New List(Of String)
         If Not allowAnyProgram Then missing.Add("'Allow any program' is off, so programs added from RemoteApp Tray do not start")
         If Not explorerEntry Then missing.Add("the File Explorer entry is missing")
         If Not logoffEntry Then missing.Add("the Close session entry is missing")
-        If Not guestExeExists Then
-            missing.Add("RemoteApp Guest.exe is not in the folder of RemoteApp Tool (unpack the whole archive)")
-        ElseIf String.IsNullOrEmpty(guestEntryPath) Then
-            missing.Add("the RemoteApp Guest entry is missing")
-        ElseIf Not String.Equals(guestEntryPath, guestExpectedPath, StringComparison.OrdinalIgnoreCase) Then
-            missing.Add("the RemoteApp Guest entry points to another folder (" & guestEntryPath & ")")
-        End If
-        If missing.Count = 0 Then Return Make(HealthState.Ok, "RemoteApp Tray can start programs, File Explorer, Close session and RemoteApp Guest.")
+        If missing.Count = 0 Then Return Make(HealthState.Ok, "RemoteApp Tray can start programs, File Explorer and Close session.")
         Return Make(HealthState.Attention, Capitalize(String.Join("; ", missing.ToArray())) & ".")
+    End Function
+
+    ''' <summary>
+    ''' The RemoteApp Guest service. Versions are empty when the file is missing; expectedImagePath
+    ''' is the command line the service should have.
+    ''' </summary>
+    Public Shared Function GuestService(sourceVersion As String, installed As Boolean, imagePath As String, expectedImagePath As String,
+                                        installedVersion As String, running As Boolean, firewallOpen As Boolean, port As Integer) As HealthResult
+        If Not installed Then
+            If sourceVersion = "" Then Return Make(HealthState.Info, "Not installed, and RemoteApp Guest.exe is not in the folder of RemoteApp Tool: unpack the whole archive.")
+            Return Make(HealthState.Attention, "Not installed. Without it RemoteApp Tray cannot read the programs and the state of this computer.")
+        End If
+        Dim wrong As New List(Of String)
+        If Not String.Equals(If(imagePath, "").Trim(), expectedImagePath, StringComparison.OrdinalIgnoreCase) Then wrong.Add("it is registered with another path")
+        If installedVersion = "" Then
+            wrong.Add("its program file is missing")
+        ElseIf sourceVersion <> "" AndAlso installedVersion <> sourceVersion Then
+            wrong.Add("it is version " & installedVersion & " and RemoteApp Tool brings " & sourceVersion)
+        End If
+        If Not running Then wrong.Add("it is not running")
+        If Not firewallOpen Then wrong.Add("its port is not open in the firewall")
+        If wrong.Count = 0 Then Return Make(HealthState.Ok, "Running, version " & installedVersion & ", on port " & port & ". RemoteApp Tray signs in to it with the user of this computer.")
+        If sourceVersion = "" Then Return Make(HealthState.Info, Capitalize(String.Join("; ", wrong.ToArray())) & ". RemoteApp Guest.exe is not in the folder of RemoteApp Tool, so it cannot be repaired from here.")
+        Return Make(HealthState.Attention, Capitalize(String.Join("; ", wrong.ToArray())) & ".")
+    End Function
+
+    ''' <summary>PromptOnSecureDesktop: 0 = administrator prompts are shown on the normal desktop.</summary>
+    Public Shared Function AdminPrompts(promptOnSecureDesktop As Integer) As HealthResult
+        If promptOnSecureDesktop = 0 Then Return Make(HealthState.Ok, "Administrator prompts are visible in remote apps.")
+        Return Make(HealthState.Attention, "Administrator prompts open on a separate desktop that remote apps do not show; the app then seems to hang.")
+    End Function
+
+    ''' <summary>ShowStatus of the language bar: 3 = hidden.</summary>
+    Public Shared Function LanguageBar(showStatus As Integer) As HealthResult
+        If showStatus = 3 Then Return Make(HealthState.Ok, "The language bar is hidden.")
+        Return Make(HealthState.Attention, "The language bar of this computer can appear on the screen of the host and stay there.")
+    End Function
+
+    ''' <summary>
+    ''' The rows offered when RemoteApp Tool starts: the ones that need attention and were not
+    ''' refused before, in the order given.
+    ''' </summary>
+    Public Shared Function RowsToOffer(attentionIds As IEnumerable(Of String), declinedIds As IEnumerable(Of String)) As List(Of String)
+        Dim declined As New HashSet(Of String)(If(declinedIds, New String() {}), StringComparer.OrdinalIgnoreCase)
+        Return attentionIds.Where(Function(id) Not declined.Contains(id)).ToList()
     End Function
 
     Public Shared Function Wrapper(installed As Boolean, active As Boolean, termsrvVersion As String) As HealthResult
@@ -67,7 +104,7 @@ Public NotInheritable Class HostHealth
         If disconnectedMs > 0 AndAlso disconnectedMs < 600000 Then
             Return Make(HealthState.Attention, "Disconnected sessions are ended after less than 10 minutes, also those cut off with apps open.")
         End If
-        If disconnectedMs <= 0 Then Return Make(HealthState.Info, "Disconnected sessions are never ended; close them with Close session in RemoteApp Tray.")
+        If disconnectedMs <= 0 Then Return Make(HealthState.Attention, "Disconnected sessions are never ended: a session left after its apps were closed stays until Close session in RemoteApp Tray.")
         Return Make(HealthState.Ok, "A disconnected session is kept long enough to reconnect to it.")
     End Function
 

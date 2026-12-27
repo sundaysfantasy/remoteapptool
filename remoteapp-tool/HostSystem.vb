@@ -225,6 +225,160 @@ Module HostSystem
 
 #End Region
 
+#Region "RemoteApp Guest service"
+
+    Public Const GuestFirewallRule As String = "RemoteApp Guest"
+    Private Const GuestServiceKey As String = "SYSTEM\CurrentControlSet\Services\" & GuestData.ServiceName
+
+    Public Class GuestServiceInfo
+        ''' <summary>Version of the program delivered next to RemoteApp Tool; empty when it is missing.</summary>
+        Public SourceVersion As String = ""
+        Public Installed As Boolean
+        Public ImagePath As String = ""
+        Public InstalledVersion As String = ""
+        Public Running As Boolean
+        Public FirewallOpen As Boolean
+        Public Port As Integer = GuestData.DefaultPort
+    End Class
+
+    ''' <summary>The service runs from its own folder, so a new version can be unpacked over RemoteApp Tool while it runs.</summary>
+    Public Function GuestInstallFolder() As String
+        Return IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RemoteApp Guest")
+    End Function
+
+    Public Function GuestInstalledExe() As String
+        Return IO.Path.Combine(GuestInstallFolder(), GuestData.GuestExeName)
+    End Function
+
+    ''' <summary>The command line of the service: the quoted program and the word that tells it who started it.</summary>
+    Public Function GuestImagePath() As String
+        Return ChrW(34) & GuestInstalledExe() & ChrW(34) & " service"
+    End Function
+
+    Private Function FileVersionOf(file As String) As String
+        Try
+            If Not IO.File.Exists(file) Then Return ""
+            Dim info = FileVersionInfo.GetVersionInfo(file)
+            Return info.FileMajorPart & "." & info.FileMinorPart & "." & info.FileBuildPart & "." & info.FilePrivatePart
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    Private Function System32(program As String) As String
+        Return IO.Path.Combine(Environment.SystemDirectory, program)
+    End Function
+
+    Public Function GuestFirewallRuleExists() As Boolean
+        ' netsh ends with 0 when it shows at least one rule of that name (checked by the automated tests)
+        Dim result = RunHidden(System32("netsh.exe"), "advfirewall firewall show rule name=" & ChrW(34) & GuestFirewallRule & ChrW(34))
+        Return Not result.TimedOut AndAlso result.ExitCode = 0
+    End Function
+
+    Private Function GuestServiceRegistered() As Boolean
+        Using key = Registry.LocalMachine.OpenSubKey(GuestServiceKey, False)
+            Return key IsNot Nothing
+        End Using
+    End Function
+
+    Public Function ReadGuestService(sourceExe As String) As GuestServiceInfo
+        Dim info As New GuestServiceInfo
+        info.SourceVersion = FileVersionOf(sourceExe)
+        Try
+            Using key = Registry.LocalMachine.OpenSubKey(GuestServiceKey, False)
+                If key IsNot Nothing Then
+                    info.Installed = True
+                    info.ImagePath = Convert.ToString(key.GetValue("ImagePath", "", RegistryValueOptions.DoNotExpandEnvironmentNames))
+                End If
+            End Using
+            Using key = Registry.LocalMachine.OpenSubKey("SOFTWARE\RemoteApp Tool", False)
+                If key IsNot Nothing Then
+                    Dim port = Convert.ToInt32(key.GetValue("GuestPort", GuestData.DefaultPort))
+                    If port > 0 AndAlso port < 65536 Then info.Port = port
+                End If
+            End Using
+        Catch
+        End Try
+        If info.Installed Then
+            info.InstalledVersion = FileVersionOf(GuestInstalledExe())
+            Try
+                Using service As New ServiceProcess.ServiceController(GuestData.ServiceName)
+                    info.Running = (service.Status = ServiceProcess.ServiceControllerStatus.Running)
+                End Using
+            Catch
+            End Try
+            info.FirewallOpen = GuestFirewallRuleExists()
+        End If
+        Return info
+    End Function
+
+    Private Sub StopGuestService()
+        If Not GuestServiceRegistered() Then Return
+        Using service As New ServiceProcess.ServiceController(GuestData.ServiceName)
+            If service.Status <> ServiceProcess.ServiceControllerStatus.Stopped Then
+                If service.Status <> ServiceProcess.ServiceControllerStatus.StopPending Then service.Stop()
+                service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20))
+            End If
+        End Using
+    End Sub
+
+    ''' <summary>
+    ''' Installs or updates the service from the program delivered with RemoteApp Tool: copies it
+    ''' to its own folder, registers it to start with Windows, opens its port in the firewall for
+    ''' this program only, and starts it.
+    ''' </summary>
+    Public Sub InstallGuestService(sourceExe As String)
+        If Not IO.File.Exists(sourceExe) Then Throw New IO.FileNotFoundException(GuestData.GuestExeName & " is not in the folder of RemoteApp Tool. Unpack the whole archive.")
+        Dim port = ReadGuestService(sourceExe).Port
+        Dim quote = ChrW(34)
+        Dim sc = System32("sc.exe")
+        Dim netsh = System32("netsh.exe")
+
+        StopGuestService()
+        IO.Directory.CreateDirectory(GuestInstallFolder())
+        IO.File.Copy(sourceExe, GuestInstalledExe(), True)
+
+        ' Inside the quoted value, \" is a quote that belongs to the path
+        Dim binPath = "binPath= " & quote & "\" & quote & GuestInstalledExe() & "\" & quote & " service" & quote
+        If GuestServiceRegistered() Then
+            ThrowIfFailed(RunHidden(sc, "config " & GuestData.ServiceName & " " & binPath & " start= auto"), "Updating the RemoteApp Guest service")
+        Else
+            ThrowIfFailed(RunHidden(sc, "create " & GuestData.ServiceName & " " & binPath & " start= auto DisplayName= " & quote & "RemoteApp Guest" & quote), "Creating the RemoteApp Guest service")
+        End If
+        RunHidden(sc, "description " & GuestData.ServiceName & " " & quote & "Tells RemoteApp Tray on the host which programs this computer has and what state it is in. Read only." & quote)
+        RunHidden(sc, "failure " & GuestData.ServiceName & " reset= 86400 actions= restart/5000/restart/5000/restart/5000")
+
+        RunHidden(netsh, "advfirewall firewall delete rule name=" & quote & GuestFirewallRule & quote)
+        ThrowIfFailed(RunHidden(netsh, "advfirewall firewall add rule name=" & quote & GuestFirewallRule & quote & " dir=in action=allow protocol=TCP localport=" & port &
+                                " program=" & quote & GuestInstalledExe() & quote & " profile=any"), "Opening the port of RemoteApp Guest in the firewall")
+
+        Using service As New ServiceProcess.ServiceController(GuestData.ServiceName)
+            If service.Status <> ServiceProcess.ServiceControllerStatus.Running Then
+                If service.Status <> ServiceProcess.ServiceControllerStatus.StartPending Then service.Start()
+                service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(20))
+            End If
+        End Using
+    End Sub
+
+    ''' <summary>Stops and removes the service, its firewall rule and its folder.</summary>
+    Public Sub RemoveGuestService()
+        StopGuestService()
+        Dim quote = ChrW(34)
+        If GuestServiceRegistered() Then ThrowIfFailed(RunHidden(System32("sc.exe"), "delete " & GuestData.ServiceName), "Removing the RemoteApp Guest service")
+        RunHidden(System32("netsh.exe"), "advfirewall firewall delete rule name=" & quote & GuestFirewallRule & quote)
+        Try
+            If IO.Directory.Exists(GuestInstallFolder()) Then IO.Directory.Delete(GuestInstallFolder(), True)
+        Catch
+            ' The file can stay locked for a moment after the service stopped; the folder is harmless
+        End Try
+    End Sub
+
+    Public Sub RestartWindows()
+        ThrowIfFailed(RunHidden(System32("shutdown.exe"), "/r /t 5"), "Restarting Windows")
+    End Sub
+
+#End Region
+
 #Region "Windows version"
 
     Private Const CurrentVersionKey As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion"

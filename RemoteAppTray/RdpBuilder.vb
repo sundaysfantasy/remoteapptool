@@ -1,6 +1,6 @@
 ''' <summary>
 ''' Builds the lines of the .rdp files RemoteApp Tray writes itself: programs added from the
-''' list of a VM, and the connection that starts RemoteApp Guest. No window and no file access.
+''' list of a VM. No window and no file access.
 ''' </summary>
 Public Module RdpBuilder
 
@@ -63,21 +63,6 @@ Public Module RdpBuilder
         If app.Arguments.Trim() <> "" Then SetLine(lines, "remoteapplicationcmdline:s:" & app.Arguments.Trim())
         ' The folder of the shortcut, unless the options of the VM set one
         If app.WorkingDirectory.Trim() <> "" Then AddIfMissing(lines, "shell working directory:s:" & app.WorkingDirectory.Trim())
-        Return lines
-    End Function
-
-    ''' <summary>
-    ''' Starts RemoteApp Guest with a command and the folder it writes to. The drives of this
-    ''' computer are redirected in this connection whatever the options say: the report comes through them.
-    ''' </summary>
-    Public Function GuestLines(baseLines As IEnumerable(Of String), command As String, tsClientFolder As String) As List(Of String)
-        Dim lines = baseLines.Where(Function(x) Not PropertyOf(x).StartsWith("remoteapplication")).ToList()
-        SetLine(lines, "remoteapplicationmode:i:1")
-        SetLine(lines, "remoteapplicationprogram:s:||" & GuestData.GuestAppName)
-        SetLine(lines, "remoteapplicationname:s:RemoteApp Guest")
-        SetLine(lines, "remoteapplicationcmdline:s:" & command & " """ & tsClientFolder & """")
-        SetLine(lines, "drivestoredirect:s:*")
-        AddIfMissing(lines, "disableremoteappcapscheck:i:1")
         Return lines
     End Function
 

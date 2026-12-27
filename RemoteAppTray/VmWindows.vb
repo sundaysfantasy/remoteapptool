@@ -42,7 +42,7 @@ Public Class AddVmWindow
 
         Controls.Add(body)
         Controls.Add(footer)
-        Controls.Add(MakeHeader("Add VM", "In the VM, RemoteApp Tool must have been started once and Host Options saved."))
+        Controls.Add(MakeHeader("Add VM", "In the VM, unpack the archive, start RemoteApp Tool once and accept the changes it offers."))
     End Sub
 
     Private Sub Accept()

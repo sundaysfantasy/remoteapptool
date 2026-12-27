@@ -155,14 +155,22 @@ Public Class TrayProgram
             Dim status = If(online.HasValue, If(online.Value, "   online", "   offline"), "")
             Menu.Items.Add(Header(MenuText(h) & status))
 
-            ' What RemoteApp Guest last reported as not in order in the VM
-            Dim report = VmStore.CachedReport(h)
-            If report IsNot Nothing Then
-                Dim problems = GuestData.StateProblems(report.State, Application.ProductVersion)
+            ' What RemoteApp Guest reports about the VM, asked in the background while it is online
+            Dim guest = If(online.GetValueOrDefault(False), VmStatus.Guest(h), Nothing)
+            If guest IsNot Nothing AndAlso guest.Report Is Nothing Then
+                Menu.Items.Add(New ToolStripMenuItem(MenuText(GuestClient.ExplainShort(guest))) With {.Enabled = False, .ToolTipText = GuestClient.Explain(h, guest)})
+            ElseIf guest IsNot Nothing Then
+                Dim problems = GuestData.StateProblems(guest.Report.State, Application.ProductVersion)
                 If problems.Count > 0 Then
-                    ' The state is the one of the last Refresh apps or Close session, not a live one
-                    Menu.Items.Add(New ToolStripMenuItem(MenuText("At the last check: " & problems(0))) With {
+                    Menu.Items.Add(New ToolStripMenuItem(MenuText("Needs attention: " & problems(0))) With {
                         .Enabled = False, .ToolTipText = String.Join(vbCrLf, problems.ToArray())})
+                End If
+                Dim remote = guest.Report.Sessions.Where(Function(x) Not x.IsConsole).ToList()
+                If remote.Count > 0 Then
+                    Dim running = remote.Sum(Function(x) x.Programs.Count)
+                    Dim state = If(remote.Any(Function(x) x.State = "active"), "open", "disconnected")
+                    Menu.Items.Add(New ToolStripMenuItem("Remote session " & state & ", " & running & If(running = 1, " program", " programs")) With {
+                        .Enabled = False, .ToolTipText = String.Join(vbCrLf, remote.SelectMany(Function(x) x.Programs).ToArray())})
                 End If
             End If
 
@@ -234,7 +242,7 @@ Public Class TrayProgram
             If existing IsNot Nothing Then w.Result.Options = existing.Options
             VmStore.Save(w.Result)
             VmStatus.Refresh(w.Result.Host, w.Result.Port)
-            If MessageBox.Show(w.Result.Host & " was added." & vbCrLf & vbCrLf & "Read the programs of the VM now? The VM must be running, and Host Options must have been saved in it.",
+            If MessageBox.Show(w.Result.Host & " was added." & vbCrLf & vbCrLf & "Read the programs of the VM now? The VM must be running.",
                                "RemoteApp Tray", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
                 RefreshApps(w.Result.Host)
             End If
@@ -251,27 +259,36 @@ Public Class TrayProgram
         Return vm
     End Function
 
-    Private Shared Sub CopyFolder(source As String, target As String)
-        If Directory.Exists(target) Then Directory.Delete(target, True)
-        Directory.CreateDirectory(target)
-        For Each file In Directory.GetFiles(source)
-            IO.File.Copy(file, Path.Combine(target, Path.GetFileName(file)), True)
-        Next
-    End Sub
+    ''' <summary>Asks RemoteApp Guest in the VM while a small window is shown; Nothing when the user cancelled.</summary>
+    Private Function AskGuest(host As String, command As String, timeoutMs As Integer, message As String) As GuestAnswer
+        Dim answer As GuestAnswer = Nothing
+        If Not BusyWindow.Run(message, Sub() answer = GuestClient.Ask(host, command, timeoutMs)) Then Return Nothing
+        If answer IsNot Nothing Then VmStatus.Remember(host, If(command = GuestData.CommandState, answer, New GuestAnswer With {.Report = answer.Report, .Problem = answer.Problem, .NoCredentials = answer.NoCredentials, .Detail = answer.Detail}))
+        Return answer
+    End Function
 
     ''' <summary>Asks the VM for its programs, lets the user tick them and writes their .rdp files.</summary>
     Private Sub RefreshApps(host As String)
         If Not ConfirmOffline(host) Then Return
-        Dim template = TemplateFor(host, LoadApps())
-        Dim folder As String = Nothing
-        Dim report As GuestReport
-        Try
-            report = GuestRunner.Run(host, template, "inventory", 120, False, folder)
-            If report Is Nothing Then Return
-            CopyFolder(folder, VmStore.CacheFolder(host))
-        Finally
-            GuestRunner.RemoveFolder(folder)
-        End Try
+        Dim answer = AskGuest(host, GuestData.CommandInventory, 60000, "Reading the programs of " & host & "...")
+        If answer Is Nothing Then Return
+        If answer.NoCredentials Then
+            ' The VM is asked with its own user and password: get them first, then try once more
+            EditCredentials(host, Nothing)
+            If SavedUser(host) Is Nothing Then Return
+            answer = AskGuest(host, GuestData.CommandInventory, 60000, "Reading the programs of " & host & "...")
+            If answer Is Nothing Then Return
+        End If
+        If answer.Report Is Nothing Then
+            MessageBox.Show(GuestClient.Explain(host, answer), "RemoteApp Tray", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+        Dim report = answer.Report
+
+        ' The list and its icons are kept, so RDP options and Remove VM know which files came from it
+        Dim cache = VmStore.CacheFolder(host)
+        GuestRemoveFolder(cache)
+        GuestData.SaveToFolder(report, cache)
 
         Dim vm = StoredVm(host)
         Dim vmFolder = VmStore.VmFolder(host)
@@ -282,11 +299,11 @@ Public Class TrayProgram
             Next
         End If
 
-        Using picker As New AppPickerWindow(host, report.Apps, VmStore.CacheFolder(host), ticked)
+        Using picker As New AppPickerWindow(host, report.Apps, cache, ticked)
             If picker.ShowDialog() <> DialogResult.OK Then Return
             Dim chosen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
             For Each app In picker.Selected
-                WriteAppFile(vm, app, VmStore.CacheFolder(host))
+                WriteAppFile(vm, app, cache)
                 chosen.Add(GuestData.SafeFileName(app.Name))
             Next
             ' A program of the list that is no longer ticked loses its entry; other files in the folder stay
@@ -298,7 +315,17 @@ Public Class TrayProgram
                     If IO.File.Exists(file) Then IO.File.Delete(file)
                 Next
             Next
+            If picker.Selected.Count > 0 AndAlso report.State.AllowAnyProgram = "0" Then
+                MessageBox.Show("The apps were added, but they will not start yet: 'Allow any program' is off in " & host & "." & vbCrLf & vbCrLf & "Start RemoteApp Tool in the VM and accept the change it offers.", "RemoteApp Tray", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End If
         End Using
+    End Sub
+
+    Private Shared Sub GuestRemoveFolder(folder As String)
+        Try
+            If Not String.IsNullOrEmpty(folder) AndAlso Directory.Exists(folder) Then Directory.Delete(folder, True)
+        Catch
+        End Try
     End Sub
 
     ''' <summary>Edits the RDP options of a VM and writes them into the .rdp files made from its list.</summary>
@@ -341,50 +368,40 @@ Public Class TrayProgram
             Catch
             End Try
         End If
-        GuestRunner.RemoveFolder(VmStore.CacheFolder(host))
+        GuestRemoveFolder(VmStore.CacheFolder(host))
         VmStore.Remove(host)
     End Sub
 
     Private Sub CloseSession(host As String, template As RdpApp)
-        ' The windows open in the session, when RemoteApp Guest answers in time
-        Dim open As List(Of String) = Nothing
-        Dim folder As String = Nothing
-        Try
-            ' Asked only from a VM where RemoteApp Guest already answered once (Refresh apps):
-            ' on a VM without it, the request would end in an error window of Remote Desktop
-            Dim report As GuestReport = Nothing
-            If VmStore.CachedReport(host) IsNot Nothing AndAlso VmStatus.IsOnline(host).GetValueOrDefault(True) Then
-                report = GuestRunner.Run(host, template, "windows", 25, True, folder)
+        ' The programs running in the remote sessions of the saved user, when RemoteApp Guest answers
+        Dim programs As List(Of String) = Nothing
+        Dim remoteSessions = 0
+        If VmStatus.IsOnline(host).GetValueOrDefault(True) AndAlso SavedUser(host) IsNot Nothing Then
+            Dim answer = AskGuest(host, GuestData.CommandState, 5000, "Reading the open programs of " & host & "...")
+            If answer IsNot Nothing AndAlso answer.Report IsNot Nothing Then
+                programs = New List(Of String)
+                For Each session In answer.Report.Sessions
+                    If session.IsConsole Then Continue For
+                    remoteSessions += 1
+                    programs.AddRange(session.Programs)
+                Next
             End If
-            If report IsNot Nothing Then
-                open = report.Windows
-                Try
-                    ' Keep the state of the VM for the menu; the list of programs stays the one of the last Refresh apps
-                    Dim cached = VmStore.CachedReport(host)
-                    If cached IsNot Nothing Then
-                        cached.State = report.State
-                        cached.Windows = report.Windows
-                        GuestData.Save(cached, Path.Combine(VmStore.CacheFolder(host), GuestData.ReportFileName))
-                    End If
-                Catch
-                End Try
-            End If
-        Finally
-            GuestRunner.RemoveFolder(folder)
-        End Try
+        End If
 
         Dim text = "Close the remote session on " & host & "?" & vbCrLf & vbCrLf
-        If open Is Nothing Then
-            text &= "The remote apps open on it are closed and unsaved work in them is lost. (The list of open windows could not be read from the VM.)"
-        ElseIf open.Count = 0 Then
-            text &= "No app window is open in it."
+        If programs Is Nothing Then
+            text &= "The remote apps open on it are closed and unsaved work in them is lost. (The list of open programs could not be read from the VM.)"
+        ElseIf remoteSessions = 0 Then
+            text &= "The VM reports no remote session of the saved user."
+        ElseIf programs.Count = 0 Then
+            text &= "No program is running in it."
         Else
-            text &= "These windows are closed and unsaved work in them is lost:" & vbCrLf & vbCrLf & "  " & String.Join(vbCrLf & "  ", open.Take(12).ToArray())
-            If open.Count > 12 Then text &= vbCrLf & "  ... and " & (open.Count - 12) & " more"
+            text &= "These programs run in it; they are closed and unsaved work in them is lost:" & vbCrLf & vbCrLf & "  " & String.Join(vbCrLf & "  ", programs.Take(14).ToArray())
+            If programs.Count > 14 Then text &= vbCrLf & "  ... and " & (programs.Count - 14) & " more"
         End If
         text &= vbCrLf & vbCrLf & "The session of the VMware console is not affected."
-        Dim answer = MessageBox.Show(text, "RemoteApp Tray", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
-        If answer = DialogResult.OK Then LaunchLogoff(host, template)
+        Dim choice = MessageBox.Show(text, "RemoteApp Tray", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+        If choice = DialogResult.OK Then LaunchLogoff(host, template)
     End Sub
 
     Private Sub EditCredentials(host As String, user As String)

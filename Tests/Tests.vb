@@ -63,6 +63,11 @@ Module TestProgram
             Dim guestFolder = args(guestIndex + 1)
             Group("Guest program", Sub() GuestReportFileTests(guestFolder))
         End If
+        Dim serviceIndex = Array.IndexOf(args, "--guest-service")
+        If serviceIndex >= 0 AndAlso serviceIndex + 1 < args.Length Then
+            Dim guestExe = args(serviceIndex + 1)
+            Group("Guest service", Sub() GuestServiceTests(guestExe))
+        End If
         Console.WriteLine(Passed & " passed, " & Failed & " failed")
         Return If(Failed = 0, 0, 1)
     End Function
@@ -357,19 +362,38 @@ Module TestProgram
 
     Private Sub HostHealthTests()
         Dim ok = HostHealth.HealthState.Ok, attention = HostHealth.HealthState.Attention, info = HostHealth.HealthState.Info
-        Const Guest As String = "C:\Tools\RemoteApp Guest.exe"
 
         CheckState(ok, HostHealth.RemoteDesktop(0), "Remote Desktop allowed")
         CheckState(attention, HostHealth.RemoteDesktop(1), "Remote Desktop denied")
         CheckState(attention, HostHealth.RemoteDesktop(-1), "Remote Desktop value missing counts as denied")
 
-        CheckState(ok, HostHealth.TrayEntries(True, True, True, Guest, "c:\tools\remoteapp guest.exe", True), "all tray entries present")
-        CheckState(attention, HostHealth.TrayEntries(False, True, True, Guest, Guest, True), "allow any program off")
-        CheckState(attention, HostHealth.TrayEntries(True, False, True, Guest, Guest, True), "File Explorer entry missing")
-        CheckState(attention, HostHealth.TrayEntries(True, True, False, Guest, Guest, True), "Close session entry missing")
-        CheckState(attention, HostHealth.TrayEntries(True, True, True, "", Guest, True), "guest entry missing")
-        CheckState(attention, HostHealth.TrayEntries(True, True, True, "D:\Old\RemoteApp Guest.exe", Guest, True), "guest entry of another folder")
-        Check(HostHealth.TrayEntries(True, True, True, "", Guest, False).Detail.Contains("unpack"), "missing guest program is named as the cause")
+        CheckState(ok, HostHealth.TrayEntries(True, True, True), "all tray entries present")
+        CheckState(attention, HostHealth.TrayEntries(False, True, True), "allow any program off")
+        CheckState(attention, HostHealth.TrayEntries(True, False, True), "File Explorer entry missing")
+        CheckState(attention, HostHealth.TrayEntries(True, True, False), "Close session entry missing")
+
+        Const Image As String = """C:\Program Files\RemoteApp Guest\RemoteApp Guest.exe"" service"
+        CheckState(ok, HostHealth.GuestService("6.8.0.0", True, Image, Image, "6.8.0.0", True, True, 47631), "guest service in order")
+        Check(HostHealth.GuestService("6.8.0.0", True, Image, Image, "6.8.0.0", True, True, 47631).Detail.Contains("47631"), "guest service: the port is shown")
+        CheckState(attention, HostHealth.GuestService("6.8.0.0", False, "", Image, "", False, False, 47631), "guest service not installed")
+        CheckState(info, HostHealth.GuestService("", False, "", Image, "", False, False, 47631), "guest service not installed and its program not delivered")
+        CheckState(attention, HostHealth.GuestService("6.8.0.0", True, Image, Image, "6.7.0.0", True, True, 47631), "guest service older than the tool")
+        Check(HostHealth.GuestService("6.8.0.0", True, Image, Image, "6.7.0.0", True, True, 47631).Detail.Contains("6.7.0.0"), "guest service: the old version is named")
+        CheckState(attention, HostHealth.GuestService("6.8.0.0", True, Image, Image, "6.8.0.0", False, True, 47631), "guest service stopped")
+        CheckState(attention, HostHealth.GuestService("6.8.0.0", True, Image, Image, "6.8.0.0", True, False, 47631), "guest service without its firewall rule")
+        CheckState(attention, HostHealth.GuestService("6.8.0.0", True, "C:\Old\RemoteApp Guest.exe", Image, "6.8.0.0", True, True, 47631), "guest service registered with another path")
+        CheckState(attention, HostHealth.GuestService("6.8.0.0", True, Image, Image, "", True, True, 47631), "guest service whose file is gone")
+        CheckState(info, HostHealth.GuestService("", True, Image, Image, "6.7.0.0", False, True, 47631), "guest service broken and nothing to repair it with")
+        CheckState(ok, HostHealth.GuestService("", True, Image, Image, "6.7.0.0", True, True, 47631), "guest service in order although its program is not delivered")
+
+        CheckState(ok, HostHealth.AdminPrompts(0), "administrator prompts on the normal desktop")
+        CheckState(attention, HostHealth.AdminPrompts(1), "administrator prompts on the secure desktop")
+        CheckState(ok, HostHealth.LanguageBar(3), "language bar hidden")
+        CheckState(attention, HostHealth.LanguageBar(4), "language bar shown")
+
+        CheckEqual("rdp|guest", String.Join("|", HostHealth.RowsToOffer(New String() {"rdp", "nic", "guest"}, New String() {"NIC"}).ToArray()), "refused rows are not offered again")
+        CheckEqual("0", HostHealth.RowsToOffer(New String() {"nic"}, New String() {"nic"}).Count.ToString(), "nothing to offer when everything left was refused")
+        CheckEqual("1", HostHealth.RowsToOffer(New String() {"nic"}, Nothing).Count.ToString(), "no refusals recorded")
 
         CheckState(ok, HostHealth.Wrapper(True, True, "10.0.26100.1"), "wrapper active")
         CheckState(info, HostHealth.Wrapper(True, False, ""), "wrapper installed, off")
@@ -383,8 +407,8 @@ Module TestProgram
         CheckState(ok, HostHealth.SessionLimits(7200000, -1), "2 hours, no RemoteApp limit")
         CheckState(attention, HostHealth.SessionLimits(7200000, 30000), "RemoteApp limit set")
         CheckState(attention, HostHealth.SessionLimits(30000, -1), "30 s for every disconnected session")
-        CheckState(info, HostHealth.SessionLimits(-1, -1), "no limits")
-        CheckState(info, HostHealth.SessionLimits(0, 0), "never")
+        CheckState(attention, HostHealth.SessionLimits(-1, -1), "no limits: sessions are never ended")
+        CheckState(attention, HostHealth.SessionLimits(0, 0), "never")
 
         CheckState(ok, HostHealth.Graphics(1), "graphics policy on")
         CheckState(attention, HostHealth.Graphics(0), "graphics policy off")
@@ -422,15 +446,6 @@ Module TestProgram
     End Sub
 
     Private Sub GuestDataTests()
-        CheckEqual("\\tsclient\C\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1", GuestData.ToTsClientPath("c:\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1"), "local path seen from the VM")
-        Check(GuestData.ToTsClientPath("\\server\share\x") Is Nothing, "a network path has no \\tsclient form")
-        Check(GuestData.ToTsClientPath("") Is Nothing, "empty path")
-        Check(GuestData.IsExchangeFolder("\\tsclient\C\Users\me\x"), "folder of the client")
-        Check(GuestData.IsExchangeFolder("\\TSCLIENT\D\x"), "letter case")
-        Check(Not GuestData.IsExchangeFolder("C:\Windows\Temp"), "a folder of the VM is refused")
-        Check(Not GuestData.IsExchangeFolder("\\tsclient\C\x\..\..\y"), "a path with .. is refused")
-        Check(Not GuestData.IsExchangeFolder("\\tsclient\"), "no folder")
-        Check(Not GuestData.IsExchangeFolder(Nothing), "no path")
 
         CheckEqual("TIA Portal V20", GuestData.SafeFileName(" TIA Portal V20 "), "plain name")
         CheckEqual("A_B__C_ D", GuestData.SafeFileName("A/B\\C: D."), "characters not allowed in file names")
@@ -458,22 +473,45 @@ Module TestProgram
         Try
             Dim report As New GuestReport
             report.State.MachineName = "VM11P"
-            report.State.ToolVersion = "6.7.0.0"
+            report.State.ToolVersion = "6.8.0.0"
             report.State.WrapperActive = "1"
             report.State.HostOptionsLevel = "2"
             report.State.RemoteAppLimitMs = "-1"
-            report.Apps.Add(New GuestApp With {.Name = "A & B <1>", .Path = "C:\Program Files\A\a.exe", .Arguments = "-p ""x y""", .WorkingDirectory = "C:\Program Files\A", .IconFile = "A _ B _1_.png"})
+            report.State.AllowAnyProgram = "1"
+            Dim png = New Byte() {137, 80, 78, 71, 1, 2, 3}
+            report.Apps.Add(New GuestApp With {.Name = "A & B <1>", .Path = "C:\Program Files\A\a.exe", .Arguments = "-p ""x y""", .WorkingDirectory = "C:\Program Files\A", .IconPng = png})
             report.Apps.Add(New GuestApp With {.Name = "Plain", .Path = "C:\p.exe"})
-            report.Windows.Add("Project1 - TIA Portal (Siemens.Automation.Portal)")
+            Dim session As New GuestSession With {.Id = 3, .State = "disconnected", .IsConsole = False}
+            session.Programs.Add("Siemens.Automation.Portal")
+            session.Programs.Add("notepad (2)")
+            report.Sessions.Add(session)
+            report.Sessions.Add(New GuestSession With {.Id = 1, .State = "active", .IsConsole = True})
+
+            ' As it travels: icons inside the XML
+            Dim travelled As GuestReport
+            Using memory As New MemoryStream()
+                GuestData.ToXml(report).Save(memory)
+                memory.Position = 0
+                travelled = GuestData.FromXml(System.Xml.Linq.XDocument.Load(memory))
+            End Using
+            CheckEqual("VM11P|6.8.0.0|1|2|-1|1", travelled.State.MachineName & "|" & travelled.State.ToolVersion & "|" & travelled.State.WrapperActive & "|" & travelled.State.HostOptionsLevel & "|" & travelled.State.RemoteAppLimitMs & "|" & travelled.State.AllowAnyProgram, "state round trips")
+            CheckEqual("A & B <1>|C:\Program Files\A\a.exe|-p ""x y""|C:\Program Files\A", travelled.Apps(0).Name & "|" & travelled.Apps(0).Path & "|" & travelled.Apps(0).Arguments & "|" & travelled.Apps(0).WorkingDirectory, "app round trips with special characters")
+            CheckEqual("137,80,78,71,1,2,3", String.Join(",", travelled.Apps(0).IconPng.Select(Function(b) b.ToString()).ToArray()), "the icon travels inside the report")
+            Check(travelled.Apps(1).IconPng Is Nothing, "an app without icon has none")
+            CheckEqual("3|disconnected|False|Siemens.Automation.Portal;notepad (2)", travelled.Sessions(0).Id & "|" & travelled.Sessions(0).State & "|" & travelled.Sessions(0).IsConsole & "|" & String.Join(";", travelled.Sessions(0).Programs.ToArray()), "session round trips")
+            Check(travelled.Sessions(1).IsConsole, "console session is marked")
+
+            ' As it is kept on the host: icons as files, their names in the XML
+            GuestData.SaveToFolder(travelled, work)
+            GuestData.SaveToFolder(travelled, work) ' a second report replaces the first
             Dim file = Path.Combine(work, GuestData.ReportFileName)
-            GuestData.Save(report, file)
-            GuestData.Save(report, file) ' a second report replaces the first
             Check(Not IO.File.Exists(file & ".tmp"), "no temporary report is left")
             Dim loaded = GuestData.Load(file)
-            CheckEqual("VM11P|6.7.0.0|1|2|-1", loaded.State.MachineName & "|" & loaded.State.ToolVersion & "|" & loaded.State.WrapperActive & "|" & loaded.State.HostOptionsLevel & "|" & loaded.State.RemoteAppLimitMs, "state round trips")
             CheckEqual("2", loaded.Apps.Count.ToString(), "two apps")
-            CheckEqual("A & B <1>|C:\Program Files\A\a.exe|-p ""x y""|C:\Program Files\A|A _ B _1_.png", loaded.Apps(0).Name & "|" & loaded.Apps(0).Path & "|" & loaded.Apps(0).Arguments & "|" & loaded.Apps(0).WorkingDirectory & "|" & loaded.Apps(0).IconFile, "app round trips")
-            CheckEqual("Project1 - TIA Portal (Siemens.Automation.Portal)", loaded.Windows(0), "window round trips")
+            CheckEqual(GuestData.SafeFileName("A & B <1>") & ".png", loaded.Apps(0).IconFile, "the icon file is named after the app")
+            Check(loaded.Apps(0).IconPng Is Nothing, "the saved report holds no icon data")
+            CheckEqual("7", IO.File.ReadAllBytes(Path.Combine(work, loaded.Apps(0).IconFile)).Length.ToString(), "the icon was written as a file")
+            Check(travelled.Apps(0).IconPng IsNot Nothing, "saving leaves the report in memory as it was")
         Finally
             Try
                 Directory.Delete(work, True)
@@ -481,13 +519,68 @@ Module TestProgram
             End Try
         End Try
 
-        Dim good As New GuestState With {.HostOptionsLevel = "2", .RemoteAppLimitMs = "-1", .WrapperActive = "1", .ToolVersion = "6.7.0.0"}
-        CheckEqual("0", GuestData.StateProblems(good, "6.7.0.0").Count.ToString(), "a VM in order has nothing to report")
-        CheckEqual("0", GuestData.StateProblems(New GuestState, "6.7.0.0").Count.ToString(), "values that could not be read are not reported as faults")
-        CheckEqual("0", GuestData.StateProblems(Nothing, "6.7.0.0").Count.ToString(), "no state")
-        Dim bad As New GuestState With {.HostOptionsLevel = "0", .RemoteAppLimitMs = "30000", .WrapperActive = "0", .ToolVersion = "6.6.2.0"}
-        CheckEqual("4", GuestData.StateProblems(bad, "6.7.0.0").Count.ToString(), "never saved, limit set, wrapper off, older version")
-        CheckEqual("0", GuestData.StateProblems(New GuestState With {.ToolVersion = "6.8.0.0"}, "6.7.0.0").Count.ToString(), "a newer tool in the VM is fine")
+        Dim threw = False
+        Try
+            GuestData.FromXml(System.Xml.Linq.XDocument.Parse("<other/>"))
+        Catch ex As InvalidDataException
+            threw = True
+        End Try
+        Check(threw, "XML that is not a report is refused")
+
+        ' Messages on the connection
+        Using pipe As New MemoryStream()
+            GuestData.WriteFrame(pipe, System.Text.Encoding.ASCII.GetBytes("inventory"))
+            GuestData.WriteFrame(pipe, New Byte() {})
+            pipe.Position = 0
+            CheckEqual("inventory", System.Text.Encoding.ASCII.GetString(GuestData.ReadFrame(pipe, 64)), "a message is read back")
+            CheckEqual("0", GuestData.ReadFrame(pipe, 64).Length.ToString(), "an empty message")
+        End Using
+        Using pipe As New MemoryStream()
+            GuestData.WriteFrame(pipe, New Byte(99) {})
+            pipe.Position = 0
+            threw = False
+            Try
+                GuestData.ReadFrame(pipe, 64)
+            Catch ex As InvalidDataException
+                threw = True
+            End Try
+            Check(threw, "a message longer than allowed is refused")
+        End Using
+        Using pipe As New MemoryStream(New Byte() {255, 255, 255, 255, 1})
+            threw = False
+            Try
+                GuestData.ReadFrame(pipe, GuestData.MaxAnswerBytes)
+            Catch ex As InvalidDataException
+                threw = True
+            End Try
+            Check(threw, "a length of 4 GB is refused before anything is allocated")
+        End Using
+        Using pipe As New MemoryStream(New Byte() {0, 0, 0, 5, 1, 2})
+            threw = False
+            Try
+                GuestData.ReadFrame(pipe, 64)
+            Catch ex As EndOfStreamException
+                threw = True
+            End Try
+            Check(threw, "a message cut short is reported")
+        End Using
+
+        CheckEqual("notepad (2)|Siemens.Automation.Portal", String.Join("|", GuestData.ListPrograms(New String() {"svchost", "notepad", "RDPINIT", "Siemens.Automation.Portal", "Notepad", "dwm", ""}).ToArray()), "programs of a session: Windows left out, repeats counted")
+        CheckEqual("0", GuestData.ListPrograms(New String() {"csrss", "winlogon", "rdpclip"}).Count.ToString(), "a session with only Windows programs is empty")
+
+        Check(GuestData.SameAccount("VM11P\Stefan", "stefan", "VM11P"), "the machine name counts as no domain")
+        Check(GuestData.SameAccount(".\Stefan", "VM11P\stefan", "vm11p"), "a dot counts as no domain")
+        Check(Not GuestData.SameAccount("OFFICE\Stefan", "VM11P\Stefan", "VM11P"), "another domain is another account")
+        Check(Not GuestData.SameAccount("Stefan", "Admin", "VM11P"), "another user")
+
+        Dim good As New GuestState With {.HostOptionsLevel = "2", .RemoteAppLimitMs = "-1", .WrapperActive = "1", .ToolVersion = "6.8.0.0", .AllowAnyProgram = "1"}
+        CheckEqual("0", GuestData.StateProblems(good, "6.8.0.0").Count.ToString(), "a VM in order has nothing to report")
+        CheckEqual("0", GuestData.StateProblems(New GuestState, "6.8.0.0").Count.ToString(), "values that could not be read are not reported as faults")
+        CheckEqual("0", GuestData.StateProblems(Nothing, "6.8.0.0").Count.ToString(), "no state")
+        Dim bad As New GuestState With {.HostOptionsLevel = "0", .RemoteAppLimitMs = "30000", .WrapperActive = "0", .ToolVersion = "6.7.0.0", .AllowAnyProgram = "0"}
+        CheckEqual("5", GuestData.StateProblems(bad, "6.8.0.0").Count.ToString(), "older version, never set up, allow any program off, limit set, wrapper off")
+        Check(GuestData.StateProblems(bad, "6.8.0.0")(0).Contains("older"), "the older version comes first: it is fixed first")
+        CheckEqual("0", GuestData.StateProblems(New GuestState With {.ToolVersion = "6.9.0.0"}, "6.8.0.0").Count.ToString(), "a newer tool in the VM is fine")
     End Sub
 
     Private Function CountOf(lines As List(Of String), propertyName As String) As Integer
@@ -540,19 +633,6 @@ Module TestProgram
         Dim withFolder = RdpBuilder.AppLines("vm", 3389, app, RdpOptionsStore.Parse("x|shell working directory|s|D:\Work"))
         CheckEqual("1", CountOf(withFolder, "shell working directory").ToString(), "one working directory")
         Check(withFolder.Contains("shell working directory:s:D:\Work"), "the working directory of the options is kept")
-
-        ' The connection that starts RemoteApp Guest
-        Dim base As New List(Of String) From {"full address:s:vm", "alternate shell:s:rdpinit.exe", "drivestoredirect:s:", "remoteapplicationprogram:s:||TIA",
-                                              "remoteapplicationname:s:TIA", "remoteapplicationcmdline:s:old", "prompt for credentials:i:0"}
-        Dim guest = RdpBuilder.GuestLines(base, "inventory", "\\tsclient\C\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1")
-        Check(guest.Contains("remoteapplicationprogram:s:||RemoteAppToolGuest"), "guest: published name")
-        Check(guest.Contains("remoteapplicationcmdline:s:inventory ""\\tsclient\C\Users\me\AppData\Roaming\RemoteApp Tray\Exchange\1"""), "guest: command and quoted folder")
-        Check(guest.Contains("drivestoredirect:s:*"), "guest: drives are redirected")
-        CheckEqual("1", CountOf(guest, "drivestoredirect").ToString(), "guest: one drives line")
-        CheckEqual("1", CountOf(guest, "remoteapplicationprogram").ToString(), "guest: one program line")
-        CheckEqual("1", CountOf(guest, "remoteapplicationcmdline").ToString(), "guest: one arguments line")
-        Check(guest.Contains("prompt for credentials:i:0"), "guest: the other lines are kept")
-        CheckEqual("7", base.Count.ToString(), "guest: the lines given are not changed")
     End Sub
 
     ''' <summary>
@@ -614,10 +694,101 @@ Module TestProgram
     End Sub
 
     ''' <summary>A report written by RemoteApp Guest itself (run with selftest on Windows) can be read and is plausible.</summary>
+    ''' <summary>
+    ''' The RemoteApp Guest service, for real: installed from the built program, asked over the
+    ''' network with a Windows account made for the test, updated and removed again. Runs only with
+    ''' --system-changes on the build server.
+    ''' </summary>
+    Private Sub GuestServiceTests(guestExe As String)
+        Check(File.Exists(guestExe), "the built RemoteApp Guest.exe is there")
+        Dim before = HostSystem.ReadGuestService(guestExe)
+        Check(Not before.Installed, "the service is not installed at the start")
+        Check(before.SourceVersion <> "", "the version of the delivered program is read (" & before.SourceVersion & ")")
+        Check(Not HostSystem.GuestFirewallRuleExists(), "netsh reports a rule that does not exist as missing")
+        CheckEqual("Attention", HostHealth.GuestService(before.SourceVersion, before.Installed, before.ImagePath, HostSystem.GuestImagePath(), before.InstalledVersion, before.Running, before.FirewallOpen, before.Port).State.ToString(), "health: not installed asks for attention")
+
+        Dim user = "ratest" & Guid.NewGuid().ToString("N").Substring(0, 8)
+        Dim password = "Ra1!" & Guid.NewGuid().ToString("N")
+        Dim net = Path.Combine(Environment.SystemDirectory, "net.exe")
+        Try
+            HostSystem.InstallGuestService(guestExe)
+            Dim info = HostSystem.ReadGuestService(guestExe)
+            Console.WriteLine("   service: installed=" & info.Installed & " running=" & info.Running & " firewall=" & info.FirewallOpen & " version=" & info.InstalledVersion & " port=" & info.Port)
+            Console.WriteLine("   ImagePath: " & info.ImagePath)
+            Check(info.Installed AndAlso info.Running, "the service is installed and running")
+            CheckEqual(HostSystem.GuestImagePath(), info.ImagePath, "the service is registered with the quoted path and its start word")
+            Check(info.FirewallOpen, "netsh reports the firewall rule as present")
+            CheckEqual(info.SourceVersion, info.InstalledVersion, "the installed program is the delivered one")
+            CheckEqual("Ok", HostHealth.GuestService(info.SourceVersion, info.Installed, info.ImagePath, HostSystem.GuestImagePath(), info.InstalledVersion, info.Running, info.FirewallOpen, info.Port).State.ToString(), "health: installed service is OK")
+            Using key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\" & GuestData.ServiceName, False)
+                CheckEqual("2", Convert.ToString(key.GetValue("Start")), "the service starts with Windows")
+                CheckEqual("LocalSystem", Convert.ToString(key.GetValue("ObjectName")), "the service runs as LocalSystem")
+            End Using
+
+            ' Asked as the account that runs the tests
+            Dim own = GuestData.Ask("localhost", info.Port, System.Net.CredentialCache.DefaultNetworkCredentials, GuestData.CommandState, 20000)
+            CheckEqual(Environment.MachineName, own.State.MachineName, "state: machine name")
+            CheckEqual(info.InstalledVersion, own.State.ToolVersion, "state: version of the service")
+            CheckEqual("0", own.Apps.Count.ToString(), "state: no programs are sent")
+            Console.WriteLine("   own sessions: " & String.Join("; ", own.Sessions.Select(Function(s) s.Id & " " & s.State & If(s.IsConsole, " console", "") & " programs=" & s.Programs.Count).ToArray()))
+
+            ' Asked as an account of this computer, by user name and password, as RemoteApp Tray does
+            Dim added = HostSystem.RunHidden(net, "user " & user & " " & password & " /add")
+            CheckEqual("0", added.ExitCode.ToString(), "a Windows account was made for the test")
+            Dim credential As New System.Net.NetworkCredential(user, password, "")
+            Dim inventory = GuestData.Ask("localhost", info.Port, credential, GuestData.CommandInventory, 60000)
+            Console.WriteLine("   inventory: apps=" & inventory.Apps.Count & " with icon=" & inventory.Apps.Where(Function(a) a.IconPng IsNot Nothing).Count() & " sessions=" & inventory.Sessions.Count)
+            Check(inventory.Apps.Count > 0, "inventory: programs of the Start Menu")
+            Check(inventory.Apps.Any(Function(a) a.IconPng IsNot Nothing AndAlso a.IconPng.Length > 8 AndAlso a.IconPng(1) = 80 AndAlso a.IconPng(2) = 78), "inventory: icons arrive as PNG")
+            Check(inventory.Apps.All(Function(a) File.Exists(a.Path)), "inventory: every program exists")
+            CheckEqual("0", inventory.Sessions.Count.ToString(), "an account that is not signed in has no sessions")
+            Dim byName = GuestData.Ask(Environment.MachineName, info.Port, New System.Net.NetworkCredential(user, password, Environment.MachineName), GuestData.CommandState, 20000)
+            CheckEqual(Environment.MachineName, byName.State.MachineName, "asked by computer name, with the computer as domain")
+
+            CheckEqual("Refused", ProblemOf(Sub() GuestData.Ask("localhost", info.Port, New System.Net.NetworkCredential(user, "wrong" & password, ""), GuestData.CommandState, 20000)), "a wrong password is refused")
+            CheckEqual("Refused", ProblemOf(Sub() GuestData.Ask("localhost", info.Port, New System.Net.NetworkCredential("nobody" & user, password, ""), GuestData.CommandState, 20000)), "an unknown user is refused")
+            CheckEqual("Unreachable", ProblemOf(Sub() GuestData.Ask("localhost", info.Port + 1, credential, GuestData.CommandState, 5000)), "a port where nothing listens is reported as unreachable")
+            CheckEqual("Refused", ProblemOf(Sub() GuestData.Ask("localhost", info.Port, credential, "format c:", 20000)), "a command the service does not know gets no answer")
+            Check(GuestData.Ask("localhost", info.Port, credential, GuestData.CommandState, 20000).State.MachineName <> "", "the service still answers after the refused requests")
+
+            ' Installing again is an update in place
+            HostSystem.InstallGuestService(guestExe)
+            Dim again = HostSystem.ReadGuestService(guestExe)
+            Check(again.Running AndAlso again.FirewallOpen AndAlso again.ImagePath = HostSystem.GuestImagePath(), "installing over an installed service leaves it running")
+            Check(GuestData.Ask("localhost", info.Port, credential, GuestData.CommandState, 20000).State.MachineName <> "", "the updated service answers")
+
+            HostSystem.RemoveGuestService()
+            Dim gone = HostSystem.ReadGuestService(guestExe)
+            Check(Not gone.Installed, "the service is removed")
+            Check(Not HostSystem.GuestFirewallRuleExists(), "the firewall rule is removed")
+            CheckEqual("Unreachable", ProblemOf(Sub() GuestData.Ask("localhost", info.Port, credential, GuestData.CommandState, 5000)), "a removed service no longer answers")
+        Finally
+            Try
+                HostSystem.RemoveGuestService()
+            Catch
+            End Try
+            HostSystem.RunHidden(net, "user " & user & " /delete")
+        End Try
+    End Sub
+
+    Private Function ProblemOf(action As Action) As String
+        Try
+            action()
+            Return "None"
+        Catch ex As GuestException
+            Return ex.Problem.ToString()
+        Catch ex As Exception
+            Return ex.GetType().Name & ": " & ex.Message
+        End Try
+    End Function
+
     Private Sub GuestReportFileTests(folder As String)
         Dim report = GuestData.Load(Path.Combine(folder, GuestData.ReportFileName))
         Console.WriteLine("   machine=" & report.State.MachineName & " version=" & report.State.ToolVersion & " wrapper=" & report.State.WrapperActive &
-                          " level=" & report.State.HostOptionsLevel & " limit=" & report.State.RemoteAppLimitMs & " apps=" & report.Apps.Count & " windows=" & report.Windows.Count)
+                          " level=" & report.State.HostOptionsLevel & " limit=" & report.State.RemoteAppLimitMs & " apps=" & report.Apps.Count & " sessions=" & report.Sessions.Count)
+        For Each session In report.Sessions
+            Console.WriteLine("   session " & session.Id & " " & session.State & If(session.IsConsole, " console", "") & ": " & String.Join(", ", session.Programs.Take(12).ToArray()))
+        Next
         Check(report.State.MachineName <> "", "guest: machine name")
         Check(report.State.ToolVersion <> "", "guest: version")
         Check(report.State.WrapperActive = "0" OrElse report.State.WrapperActive = "1", "guest: the wrapper state was read")

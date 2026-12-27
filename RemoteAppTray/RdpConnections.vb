@@ -156,19 +156,14 @@ Module RdpConnections
     End Sub
 
     ''' <summary>
-    ''' The .rdp file used as the pattern for File Explorer, Full desktop, Close session and
-    ''' RemoteApp Guest: none for a VM added in RemoteApp Tray (its stored options are used),
+    ''' The .rdp file used as the pattern for File Explorer, Full desktop and Close session:
+    ''' none for a VM added in RemoteApp Tray (its stored options are used),
     ''' otherwise the first .rdp file of that VM.
     ''' </summary>
     Public Function TemplateFor(host As String, apps As IEnumerable(Of RdpApp)) As RdpApp
         If VmStore.Find(host) IsNot Nothing Then Return Nothing
         Return apps.FirstOrDefault(Function(a) a.Host = host)
     End Function
-
-    ''' <summary>Starts RemoteApp Guest in the VM; it writes its report into the given folder of this computer.</summary>
-    Public Sub LaunchGuest(host As String, template As RdpApp, command As String, tsClientFolder As String)
-        StartRdp(TempRdpPath("Guest", host), RdpBuilder.GuestLines(BaseLines(host, template), command, tsClientFolder))
-    End Sub
 
     ''' <summary>Writes the .rdp file of a program of the VM, with its icon next to it. Returns the path.</summary>
     Public Function WriteAppFile(vm As VmInfo, app As GuestApp, iconSourceFolder As String) As String

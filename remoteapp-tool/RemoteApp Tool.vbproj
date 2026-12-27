@@ -131,6 +131,7 @@
     <Compile Include="HostRules.vb" />
     <Compile Include="HostHealth.vb" />
     <Compile Include="HostSystem.vb" />
+    <Compile Include="PendingChangesWindow.vb" />
     <Compile Include="..\RemoteAppGuest\GuestData.vb">
       <Link>GuestData.vb</Link>
     </Compile>

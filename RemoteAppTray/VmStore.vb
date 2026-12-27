@@ -8,6 +8,8 @@ Public Class VmInfo
     Public Port As Integer = RdpBuilder.DefaultPort
     ''' <summary>Saved RDP options (text of RdpOptionsStore); empty = the recommended ones.</summary>
     Public Options As String = ""
+    ''' <summary>Port of the RemoteApp Guest service in the VM.</summary>
+    Public GuestPort As Integer = GuestData.DefaultPort
 End Class
 
 ''' <summary>The VMs added in RemoteApp Tray, kept in the registry of the user.</summary>
@@ -28,7 +30,8 @@ Module VmStore
                         result.Add(New VmInfo With {
                             .Host = host,
                             .Port = Convert.ToInt32(key.GetValue("Port", RdpBuilder.DefaultPort)),
-                            .Options = Convert.ToString(key.GetValue("Options", ""))})
+                            .Options = Convert.ToString(key.GetValue("Options", "")),
+                            .GuestPort = Convert.ToInt32(key.GetValue("GuestPort", GuestData.DefaultPort))})
                     End Using
                 Next
             End Using
@@ -51,6 +54,7 @@ Module VmStore
             key.SetValue("Host", vm.Host, RegistryValueKind.String)
             key.SetValue("Port", vm.Port, RegistryValueKind.DWord)
             key.SetValue("Options", vm.Options, RegistryValueKind.String)
+            key.SetValue("GuestPort", vm.GuestPort, RegistryValueKind.DWord)
         End Using
     End Sub
 
@@ -82,12 +86,14 @@ Module VmStore
 End Module
 
 ''' <summary>
-''' Whether the Remote Desktop port of each VM answers. Checked on other threads; the menu
-''' reads the last known answer and never waits for the network.
+''' Whether the Remote Desktop port of each VM answers, and what its RemoteApp Guest service
+''' reports. Checked on other threads; the menu reads the last known answer and never waits
+''' for the network.
 ''' </summary>
 Module VmStatus
 
     Private ReadOnly States As New Dictionary(Of String, Boolean)
+    Private ReadOnly Guests As New Dictionary(Of String, GuestAnswer)
     Private ReadOnly Checking As New HashSet(Of String)
     Private ReadOnly Gate As New Object
 
@@ -100,6 +106,22 @@ Module VmStatus
         End SyncLock
     End Function
 
+    ''' <summary>The last answer of RemoteApp Guest for the VM; Nothing while it was not asked or the VM is offline.</summary>
+    Public Function Guest(host As String) As GuestAnswer
+        SyncLock Gate
+            Dim value As GuestAnswer = Nothing
+            Guests.TryGetValue(host, value)
+            Return value
+        End SyncLock
+    End Function
+
+    ''' <summary>Keeps an answer obtained outside the regular check, so the menu shows it at once.</summary>
+    Public Sub Remember(host As String, answer As GuestAnswer)
+        SyncLock Gate
+            Guests(host) = answer
+        End SyncLock
+    End Sub
+
     ''' <summary>Starts a check of the port, unless one is already running for this VM.</summary>
     Public Sub Refresh(host As String, port As Integer)
         SyncLock Gate
@@ -107,28 +129,20 @@ Module VmStatus
         End SyncLock
         Threading.ThreadPool.QueueUserWorkItem(Sub(state)
                                                    Dim online = False
+                                                   Dim answer As GuestAnswer = Nothing
                                                    Try
-                                                       ' Each address of the name with a socket of its own kind: a TcpClient
-                                                       ' made without one tries the IPv4 addresses only
-                                                       For Each address In Net.Dns.GetHostAddresses(host)
-                                                           Try
-                                                               Using client As New TcpClient(address.AddressFamily)
-                                                                   Dim pending = client.BeginConnect(address, port, Nothing, Nothing)
-                                                                   If pending.AsyncWaitHandle.WaitOne(2000) Then
-                                                                       client.EndConnect(pending)
-                                                                       online = client.Connected
-                                                                   End If
-                                                               End Using
-                                                           Catch
-                                                               ' Refused or unreachable on this address
-                                                           End Try
-                                                           If online Then Exit For
-                                                       Next
+                                                       Dim client = GuestData.ConnectAny(host, port, 2000)
+                                                       If client IsNot Nothing Then
+                                                           online = True
+                                                           client.Close()
+                                                       End If
+                                                       ' A VM that is up is also asked for its state
+                                                       If online Then answer = GuestClient.Ask(host, GuestData.CommandState, 4000)
                                                    Catch
-                                                       online = False
                                                    End Try
                                                    SyncLock Gate
                                                        States(host) = online
+                                                       If answer Is Nothing Then Guests.Remove(host) Else Guests(host) = answer
                                                        Checking.Remove(host)
                                                    End SyncLock
                                                End Sub)
