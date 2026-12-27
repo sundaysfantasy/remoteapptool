@@ -135,7 +135,7 @@ Module HostSystem
         Return IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\v1.0\powershell.exe")
     End Function
 
-    Private Function RunPowerShell(script As String, Optional timeoutMs As Integer = 30000) As ProgramResult
+    Public Function RunPowerShell(script As String, Optional timeoutMs As Integer = 30000) As ProgramResult
         ' -EncodedCommand takes the script as Base64 of its UTF-16 text, so no quoting is needed
         Dim encoded = Convert.ToBase64String(Text.Encoding.Unicode.GetBytes(script))
         Return RunHidden(PowerShellPath(), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " & encoded, timeoutMs)

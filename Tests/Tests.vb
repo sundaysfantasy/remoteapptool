@@ -587,6 +587,8 @@ Module TestProgram
         Dim slow = HostSystem.ReadSlowChecks()
         Console.WriteLine("   adapters with power saving: " & slow.PowerSavingAdapters & "; Defender exclusions readable: " & (slow.DefenderExclusions IsNot Nothing))
         Check(slow.PowerSavingAdapters >= 0, "the power setting of the network adapters can be read")
+        Dim diagnostic = HostSystem.RunPowerShell("Get-NetAdapter -Physical | Format-List Name,InterfaceDescription,Status; Get-NetAdapter -Physical | Get-NetAdapterPowerManagement | Format-List Name,AllowComputerToTurnOffDevice,DeviceSleepOnDisconnect,WakeOnMagicPacket; try { Get-NetAdapter -Physical | Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled -ErrorAction Stop; 'SET OK' } catch { 'SET FAILED: ' + ($_ | Out-String) }; Get-NetAdapter -Physical | Get-NetAdapterPowerManagement | Format-List Name,AllowComputerToTurnOffDevice")
+        Console.WriteLine(diagnostic.Output)
         HostSystem.DisableNetworkPowerSaving()
         Dim after = HostSystem.ReadSlowChecks()
         Console.WriteLine("   adapters with power saving after the fix: " & after.PowerSavingAdapters)
