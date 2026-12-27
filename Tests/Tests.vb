@@ -46,6 +46,7 @@ Module TestProgram
         Group("Settings file", AddressOf SettingsFileTests)
         Group("Settings provider", AddressOf SettingsProviderTests)
         Group("Icon value", AddressOf IconValueTests)
+        Group("Host rules", AddressOf HostRulesTests)
         If Environment.OSVersion.Platform = PlatformID.Win32NT Then Group("user.config path of .NET", AddressOf UserConfigPathTests)
         If Array.IndexOf(args, "--skip-registry") >= 0 Then
             Console.WriteLine("== .rdp file, Registry: skipped")
@@ -207,6 +208,121 @@ Module TestProgram
         Check(lines.Contains("alternate full address:s:vm.example.com"), "R5: another alternate address is written")
         Check(lines.Contains("redirectcomports:i:0"), "B6: without options, COM ports are written as off")
         Check(lines.Contains("use multimon:i:0"), "B6: without options, all monitors is written as off")
+    End Sub
+
+    ''' <summary>Stands in for the Windows services; records what was asked of it.</summary>
+    Private Class FakeServices
+        Implements HostRules.IServiceControl
+
+        Public Running As New List(Of String)
+        Public Dll As String
+        Public Log As New List(Of String)
+        ''' <summary>DLLs with which the Remote Desktop service does not start.</summary>
+        Public BadDlls As New List(Of String)
+        Public FailStop As Boolean
+
+        Public Function IsRunning(serviceName As String) As Boolean Implements HostRules.IServiceControl.IsRunning
+            If serviceName = "Missing" Then Throw New InvalidOperationException("no such service")
+            Return Running.Contains(serviceName)
+        End Function
+
+        Public Sub StopService(serviceName As String) Implements HostRules.IServiceControl.StopService
+            If FailStop AndAlso serviceName = HostRules.TermService Then Throw New TimeoutException("stop timed out")
+            Log.Add("stop " & serviceName)
+            Running.Remove(serviceName)
+        End Sub
+
+        Public Sub StartService(serviceName As String) Implements HostRules.IServiceControl.StartService
+            If serviceName = HostRules.TermService AndAlso BadDlls.Contains(Dll) Then Throw New TimeoutException("start timed out")
+            Log.Add("start " & serviceName & If(serviceName = HostRules.TermService, " with " & Dll, ""))
+            If Not Running.Contains(serviceName) Then Running.Add(serviceName)
+        End Sub
+
+        Public Sub SetServiceDll(path As String) Implements HostRules.IServiceControl.SetServiceDll
+            Dll = path
+        End Sub
+    End Class
+
+    Private Function NewServices(dll As String, ParamArray running As String()) As FakeServices
+        Dim services As New FakeServices
+        services.Dll = dll
+        services.Running.AddRange(running)
+        Return services
+    End Function
+
+    Private Sub HostRulesTests()
+        Const Original As String = "%SystemRoot%\System32\termsrv.dll"
+        Const Wrapper As String = "C:\Program Files\RDP Wrapper\termwrap.dll"
+
+        ' D2
+        Check(HostRules.OneSessionRecommended(False), "without the wrapper: one session per user")
+        Check(Not HostRules.OneSessionRecommended(True), "with the wrapper: separate sessions")
+
+        ' R1: the limits of earlier versions are recognised, nothing else
+        Check(HostRules.IsOldRecommendedLimits(30000, -1), "30 s for every disconnected session is the old recommendation")
+        Check(Not HostRules.IsOldRecommendedLimits(30000, 30000), "30 s with a RemoteApp limit was set on purpose")
+        Check(Not HostRules.IsOldRecommendedLimits(7200000, 30000), "the new limits are left alone")
+        Check(Not HostRules.IsOldRecommendedLimits(-1, -1), "no limits are left alone")
+        CheckEqual("30000", HostRules.RecommendedRemoteAppLogoffMs.ToString(), "RemoteApp limit 30 s")
+        CheckEqual("7200000", HostRules.RecommendedDisconnectedMs.ToString(), "disconnected limit 2 h")
+        CheckEqual("15", HostRules.FrameInterval60Fps.ToString(), "DWMFRAMEINTERVAL for 60 frames per second")
+
+        ' R7
+        Check(HostRules.OriginalDllIsWrapper(Wrapper, "C:\Program Files\RDP Wrapper"), "saved original DLL in the wrapper folder")
+        Check(HostRules.OriginalDllIsWrapper("c:\program files\rdp wrapper\termwrap.dll", "C:\Program Files\RDP Wrapper\"), "letter case and trailing backslash")
+        Check(Not HostRules.OriginalDllIsWrapper("C:\WINDOWS\System32\termsrv.dll", "C:\Program Files\RDP Wrapper"), "saved original DLL of Windows")
+        Check(Not HostRules.OriginalDllIsWrapper("", "C:\Program Files\RDP Wrapper"), "no saved DLL")
+        Check(HostRules.IsWrapperDll(Wrapper), "wrapper DLL")
+        Check(Not HostRules.IsWrapperDll(Original), "termsrv.dll is not the wrapper")
+        Check(Not HostRules.IsWrapperDll("C:\WINDOWS\System32\TermSrv.dll"), "termsrv.dll in another letter case")
+        Check(Not HostRules.IsWrapperDll(""), "no value is not the wrapper")
+
+        ' R2: normal switch; the services that were running run again, in the order of the rdprrap installer
+        Dim s = NewServices(Original, HostRules.TermService, "UmRdpService", "SessionEnv")
+        Dim result = HostRules.SwitchServiceDll(s, Wrapper, Original)
+        CheckEqual("Switched", result.Outcome.ToString(), "switch to the wrapper")
+        CheckEqual(Wrapper, s.Dll, "the wrapper DLL is set")
+        CheckEqual("stop UmRdpService;stop SessionEnv;stop TermService;start TermService with " & Wrapper & ";start UmRdpService;start SessionEnv", String.Join(";", s.Log.ToArray()), "order of the restart")
+
+        ' A sibling that was stopped stays stopped
+        s = NewServices(Original, HostRules.TermService, "UmRdpService")
+        result = HostRules.SwitchServiceDll(s, Wrapper, Original)
+        Check(Not s.Running.Contains("SessionEnv"), "a service that was stopped is not started")
+        Check(s.Running.Contains("UmRdpService") AndAlso s.Running.Contains(HostRules.TermService), "the others run")
+
+        ' R2: the service does not start with the wrapper -> previous DLL back, service and siblings running
+        s = NewServices(Original, HostRules.TermService, "UmRdpService", "SessionEnv")
+        s.BadDlls.Add(Wrapper)
+        result = HostRules.SwitchServiceDll(s, Wrapper, Original)
+        CheckEqual("RolledBack", result.Outcome.ToString(), "failed start is rolled back")
+        CheckEqual(Original, s.Dll, "the previous DLL is put back")
+        Check(s.Running.Contains(HostRules.TermService), "the Remote Desktop service runs after the rollback")
+        Check(s.Running.Contains("UmRdpService") AndAlso s.Running.Contains("SessionEnv"), "the siblings run after the rollback")
+        Check(result.Message <> "", "the rollback is reported")
+
+        ' The rollback keeps the DLL that was really in use, not a fixed one
+        s = NewServices(Wrapper, HostRules.TermService)
+        s.BadDlls.Add(Original)
+        result = HostRules.SwitchServiceDll(s, Original, Wrapper)
+        CheckEqual("RolledBack", result.Outcome.ToString(), "switching the wrapper off is rolled back too")
+        CheckEqual(Wrapper, s.Dll, "back to the wrapper that was working")
+
+        ' Neither DLL starts
+        s = NewServices(Original, HostRules.TermService, "UmRdpService")
+        s.BadDlls.Add(Wrapper)
+        s.BadDlls.Add(Original)
+        result = HostRules.SwitchServiceDll(s, Wrapper, Original)
+        CheckEqual("Failed", result.Outcome.ToString(), "both starts failed")
+        CheckEqual(Original, s.Dll, "the previous DLL is left in place")
+        Check(Not s.Running.Contains(HostRules.TermService), "the service is reported as not running")
+
+        ' The service does not stop: nothing is changed
+        s = NewServices(Original, HostRules.TermService, "UmRdpService")
+        s.FailStop = True
+        result = HostRules.SwitchServiceDll(s, Wrapper, Original)
+        CheckEqual("Failed", result.Outcome.ToString(), "stop failed")
+        CheckEqual(Original, s.Dll, "the DLL is not changed when the service does not stop")
+        Check(s.Running.Contains("UmRdpService"), "the sibling is started again")
     End Sub
 
 #Region "Settings file"

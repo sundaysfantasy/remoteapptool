@@ -1,6 +1,13 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.5.4.0:
+New in 6.6.0.0:
+- Host Options, time limits: new "Log off RemoteApp sessions after" (30 seconds recommended), which applies only after the last remote app was closed. "End disconnected sessions after" is now recommended at 2 hours, so a session cut off with apps open is no longer ended after 30 seconds with its unsaved work. Computers saved with the earlier recommendation show the new values with a note; they are written on Save.
+- Host Options, RDP wrapper: 'One session per user' follows the wrapper (off with it, on without it). Switching the wrapper restarts the related services as the rdprrap installer does, and puts the previous DLL back if the Remote Desktop service does not start. The status shows the termsrv.dll version and warns when the rdprrap installer has the wrapper saved as the original DLL.
+- Host Options: new "Up to 60 frames per second" (DWMFRAMEINTERVAL), applied after a restart.
+- RemoteApp Tray: tells you once when the classic connection dialog setting is gone from the computer.
+- Guide: wrapper compatibility check, safe order for updating rdprrap, new recommended values.
+
+6.5.4.0:
 - RDP options: Clipboard, Printers, Serial (COM) ports, Plug and Play devices and Use all monitors are always written to the .rdp file with the value shown in the window. Before, a value equal to the default of the window was left out, and for these five the Microsoft documentation lists another default. Effect on new .rdp files: Plug and Play devices is written as none unless you set it.
 - RDP options: Server authentication and Expand working directory on host now show the default of the Microsoft documentation (Not required, On); nothing changes in the file unless you change them.
 - RDP options: Windows key combinations has the value for remote apps (In the remote app when it has focus, keyboardhook 3).

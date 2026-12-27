@@ -116,6 +116,39 @@ Module HostSettings
         End Get
     End Property
 
+    ''' <summary>
+    ''' True once when the classic dialog was turned on from RemoteApp Tray and the policy value
+    ''' is gone (Microsoft describes it as temporary; an update can remove it).
+    ''' </summary>
+    Public Function ClassicConnectionDialogLost() As Boolean
+        Try
+            Dim current = ClassicConnectionDialog
+            Using key = Registry.CurrentUser.CreateSubKey(AppKeyPath)
+                Dim wanted = key.GetValue("ClassicDialogWanted")
+                If wanted Is Nothing Then
+                    ' Turned on with an earlier version, which kept no record
+                    If current Then key.SetValue("ClassicDialogWanted", 1, RegistryValueKind.DWord)
+                    Return False
+                End If
+                If Convert.ToInt32(wanted) = 1 AndAlso Not current Then
+                    key.SetValue("ClassicDialogWanted", 0, RegistryValueKind.DWord)
+                    Return True
+                End If
+            End Using
+        Catch
+        End Try
+        Return False
+    End Function
+
+    Private Sub RememberClassicConnectionDialog(enabled As Boolean)
+        Try
+            Using key = Registry.CurrentUser.CreateSubKey(AppKeyPath)
+                key.SetValue("ClassicDialogWanted", If(enabled, 1, 0), RegistryValueKind.DWord)
+            End Using
+        Catch
+        End Try
+    End Sub
+
     ''' <summary>Writes the policy value. Needs administrator rights.</summary>
     Public Sub WriteClassicConnectionDialog(enabled As Boolean)
         Using key = Registry.LocalMachine.CreateSubKey(ClientPolicyPath)
@@ -142,6 +175,7 @@ Module HostSettings
         If enabled Then AcceptRdpLaunchNotice()
         Try
             WriteClassicConnectionDialog(enabled)
+            RememberClassicConnectionDialog(enabled)
             Return True
         Catch ex As UnauthorizedAccessException
         Catch ex As Security.SecurityException
@@ -154,6 +188,7 @@ Module HostSettings
             }
             Using p = Process.Start(info)
                 p.WaitForExit()
+                If p.ExitCode = 0 Then RememberClassicConnectionDialog(enabled)
                 Return p.ExitCode = 0
             End Using
         Catch ex As ComponentModel.Win32Exception

@@ -76,6 +76,9 @@ Public Class TrayProgram
                                           promoteTimer.Stop()
                                           promoteTimer.Dispose()
                                           If ShowOnTaskbar Then PromoteTrayIcon(True)
+                                          If ClassicConnectionDialogLost() Then
+                                              Icon.ShowBalloonTip(20000, "RemoteApp Tray", "The classic connection dialog is no longer set on this computer (for example after a Windows update), so remote apps ask again with clipboard and drives unticked. Turn it on again in Settings.", ToolTipIcon.Warning)
+                                          End If
                                       End Sub
         promoteTimer.Start()
     End Sub

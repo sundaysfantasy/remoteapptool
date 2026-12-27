@@ -16,6 +16,8 @@ Public Class RemoteAppHostOptions
     Private Const DefaultServiceDll As String = "%SystemRoot%\System32\termsrv.dll"
     Private Const UacKey As String = "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
     Private Const LangBarKey As String = "Software\Microsoft\CTF\LangBar"
+    Private Const WinStationsKey As String = "SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations"
+    Private Const RdprrapStateKey As String = "SOFTWARE\rdprrap\Installer"
     Private Const RdprrapUrl As String = "https://github.com/kernalix7/rdprrap/releases"
 
     ' RemoteApp entry used by "Log off" in RemoteApp Tray (runs logoff.exe in the session)
@@ -59,6 +61,12 @@ Public Class RemoteAppHostOptions
     Private DisableAllowListToggle As CheckBox
     Private AllowUnlistedToggle As CheckBox
     Private DisconnectedCombo As ComboBox
+    Private RemoteAppLogoffCombo As ComboBox
+    Private FrameRateToggle As CheckBox
+    Private FrameRateWasOn As Boolean
+    Private PendingLabel As Label
+    Private PreviousServiceDll As String = ""
+    Private Loading As Boolean
     Private IdleCombo As ComboBox
     Private LogoffToggle As CheckBox
     Private SingleSessionToggle As CheckBox
@@ -131,24 +139,32 @@ Public Class RemoteAppHostOptions
 
         ' Sessions
         CardFlow.Controls.Add(MakeSectionHeader("Sessions"))
+        PendingLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = Px(64), .Margin = New Padding(Px(0), Px(0), Px(0), Px(6)), .Visible = False}
+        CardFlow.Controls.Add(PendingLabel)
+        RemoteAppLogoffCombo = MakeTimeoutCombo()
+        CardFlow.Controls.Add(MakeSettingCard("Log off RemoteApp sessions after", "Time a session is kept after its last remote app was closed. Does not apply to a session cut off with apps still open.", RemoteAppLogoffCombo))
         DisconnectedCombo = MakeTimeoutCombo()
-        CardFlow.Controls.Add(MakeSettingCard("End disconnected sessions after", "A session is disconnected when all remote apps are closed or the connection drops.", DisconnectedCombo))
+        CardFlow.Controls.Add(MakeSettingCard("End disconnected sessions after", "Applies to every disconnected session, also one cut off with apps open (connection lost, host asleep): after this time the session is ended and unsaved work in it is lost. Not the console session.", DisconnectedCombo))
         IdleCombo = MakeTimeoutCombo()
         CardFlow.Controls.Add(MakeSettingCard("Disconnect idle sessions after", "Time without keyboard or mouse input.", IdleCombo))
         LogoffToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Log off when a time limit is reached", "Ends the session instead of disconnecting it. Unsaved work in the remote apps is lost.", LogoffToggle))
         SingleSessionToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session.", SingleSessionToggle))
+        CardFlow.Controls.Add(MakeSettingCard("One session per user", "An RDP or RemoteApp connection of the same user takes over the existing session, including the console session. On without the RDP wrapper, off with it.", SingleSessionToggle))
 
         LogoffFromTrayToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("RemoteApp Tray entries", "Publishes a hidden File Explorer entry (explorer.exe), used by RemoteApp Tray on the host.", LogoffFromTrayToggle))
 
         ' Multiple sessions
         CardFlow.Controls.Add(MakeSectionHeader("Multiple sessions (RDP Wrapper)"))
-        WrapperStatusLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = Px(44), .Margin = New Padding(Px(0), Px(0), Px(0), Px(6))}
+        WrapperStatusLabel = New Label With {.ForeColor = TextSecondary, .Font = UiFont(9), .AutoSize = False, .Height = Px(84), .Margin = New Padding(Px(0), Px(0), Px(0), Px(6))}
         CardFlow.Controls.Add(WrapperStatusLabel)
         WrapperToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("Use RDP Wrapper", "Each RemoteApp connection and the console get their own session. Turn off 'One session per user' as well. Saving restarts the Remote Desktop service, which disconnects all remote sessions.", WrapperToggle))
+        ' The wrapper and One session per user go together (off with the wrapper, on without it)
+        AddHandler WrapperToggle.CheckedChanged, Sub(s, e)
+                                                     If Not Loading Then SingleSessionToggle.Checked = HostRules.OneSessionRecommended(WrapperToggle.Checked)
+                                                 End Sub
+        CardFlow.Controls.Add(MakeSettingCard("Use RDP Wrapper", "Each RemoteApp connection and the console get their own session. Switches 'One session per user' off. Saving restarts the Remote Desktop service, which disconnects all remote sessions; if the service does not start with the wrapper, termsrv.dll is put back.", WrapperToggle))
         Dim getWrapper = MakeButton("Open rdprrap releases")
         getWrapper.Width = Px(220)
         AddHandler getWrapper.Click, Sub(s, e)
@@ -157,10 +173,12 @@ Public Class RemoteAppHostOptions
                                          Catch
                                          End Try
                                      End Sub
-        CardFlow.Controls.Add(MakeSettingCard("Install the wrapper", "rdprrap is the wrapper that winpodx installs. Download the release, then run as administrator: rdprrap-installer.exe install", getWrapper))
+        CardFlow.Controls.Add(MakeSettingCard("Install the wrapper", "rdprrap is the wrapper that winpodx installs. Download the release, then run as administrator: rdprrap-installer.exe install. To install a newer release over it: switch 'Use RDP Wrapper' off and save, run rdprrap-installer.exe install --force, then switch it on again.", getWrapper))
 
         ' Remote app windows
         CardFlow.Controls.Add(MakeSectionHeader("Remote app windows"))
+        FrameRateToggle = MakeToggle()
+        CardFlow.Controls.Add(MakeSettingCard("Up to 60 frames per second", "Raises the frame rate limit of remote sessions from 30 to 60 (DWMFRAMEINTERVAL). Applies after this computer restarts.", FrameRateToggle))
         UacToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Show administrator prompts in remote apps", "UAC prompts appear on the normal desktop instead of the secure desktop, which is never shown on the client. Less protection against other programs clicking the prompt.", UacToggle))
         HideLangBarToggle = MakeToggle()
@@ -228,6 +246,15 @@ Public Class RemoteAppHostOptions
 
     ''' <summary>Loads the current values from the registry.</summary>
     Public Sub SetValues()
+        Loading = True
+        Try
+            LoadValues()
+        Finally
+            Loading = False
+        End Try
+    End Sub
+
+    Private Sub LoadValues()
         Dim allowList = Registry.LocalMachine.OpenSubKey(AllowListKey, False)
         DisableAllowListToggle.Checked = allowList IsNot Nothing AndAlso Val(allowList.GetValue("fDisabledAllowList", 0)) = 1
 
@@ -241,6 +268,7 @@ Public Class RemoteAppHostOptions
 
         AllowUnlistedToggle.Checked = readPolicy("fAllowUnlistedRemotePrograms") = 1
         SetTimeout(DisconnectedCombo, readPolicy("MaxDisconnectionTime"))
+        SetTimeout(RemoteAppLogoffCombo, readPolicy("RemoteAppLogoffTimeLimit"))
         SetTimeout(IdleCombo, readPolicy("MaxIdleTime"))
         LogoffToggle.Checked = readPolicy("fResetBroken") = 1
 
@@ -276,8 +304,29 @@ Public Class RemoteAppHostOptions
         PolicyLabel.Text = "A policy on this computer overrides the .rdp files for: " & String.Join(", ", SetPolicies) & "."
         ClearPolicyToggle.Checked = False
 
+        Using winStations = Registry.LocalMachine.OpenSubKey(WinStationsKey, False)
+            FrameRateWasOn = winStations IsNot Nothing AndAlso Convert.ToInt32(winStations.GetValue("DWMFRAMEINTERVAL", 0)) = HostRules.FrameInterval60Fps
+        End Using
+        FrameRateToggle.Checked = FrameRateWasOn
+
         ' First time on this computer: start from the recommended settings (written on Save)
-        If Not SavedBefore() Then ApplyRecommended()
+        Dim pending As New List(Of String)
+        If Not SavedBefore() Then
+            ApplyRecommended()
+        Else
+            ' Settings recommended by earlier versions, replaced in the window; written on Save like any change
+            If HostRules.IsOldRecommendedLimits(GetTimeout(DisconnectedCombo), GetTimeout(RemoteAppLogoffCombo)) Then
+                SetTimeout(RemoteAppLogoffCombo, HostRules.RecommendedRemoteAppLogoffMs)
+                SetTimeout(DisconnectedCombo, HostRules.RecommendedDisconnectedMs)
+                pending.Add("the 30 second limit now applies only after the last remote app is closed, and a session cut off with apps open is kept 2 hours")
+            End If
+            If WrapperWasOn AndAlso SingleSessionToggle.Checked Then
+                SingleSessionToggle.Checked = False
+                pending.Add("'One session per user' is off, because the RDP wrapper is on")
+            End If
+        End If
+        PendingLabel.Visible = pending.Count > 0
+        PendingLabel.Text = "Changed here from what is saved on this computer, written when you press Save: " & String.Join("; ", pending) & "."
 
         ResizeCards()
     End Sub
@@ -313,6 +362,7 @@ Public Class RemoteAppHostOptions
 
                 writePolicy("fAllowUnlistedRemotePrograms", If(AllowUnlistedToggle.Checked, 1, -1))
                 writePolicy("MaxDisconnectionTime", GetTimeout(DisconnectedCombo))
+                writePolicy("RemoteAppLogoffTimeLimit", GetTimeout(RemoteAppLogoffCombo))
                 writePolicy("MaxIdleTime", GetTimeout(IdleCombo))
                 writePolicy("fResetBroken", If(LogoffToggle.Checked, 1, -1))
 
@@ -322,6 +372,18 @@ Public Class RemoteAppHostOptions
                     Next
                 End If
             End Using
+
+            ' Only when the switch was changed, so a value set by hand stays
+            If FrameRateToggle.Checked <> FrameRateWasOn Then
+                Using winStations = Registry.LocalMachine.CreateSubKey(WinStationsKey)
+                    If FrameRateToggle.Checked Then
+                        winStations.SetValue("DWMFRAMEINTERVAL", HostRules.FrameInterval60Fps, RegistryValueKind.DWord)
+                    Else
+                        winStations.DeleteValue("DWMFRAMEINTERVAL", False)
+                    End If
+                End Using
+                FrameRateWasOn = FrameRateToggle.Checked
+            End If
 
             ' Marked as saved only after the settings were written
             Using toolKey = Registry.LocalMachine.CreateSubKey(ToolKeyPath)
@@ -333,10 +395,13 @@ Public Class RemoteAppHostOptions
         End Try
 
         Try
-            If WrapperToggle.Checked <> WrapperWasOn Then SaveWrapper(WrapperToggle.Checked)
+            If WrapperToggle.Checked <> WrapperWasOn AndAlso Not SaveWrapper(WrapperToggle.Checked) Then
+                KeepSingleSessionWithWrapper()
+                Return False
+            End If
         Catch ex As Exception
             MessageBox.Show("The settings were saved, but the RDP wrapper could not be switched:" & vbCrLf & vbCrLf & ex.Message, "Host Options", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            LoadWrapperState()
+            KeepSingleSessionWithWrapper()
             Return False
         End Try
         Return True
@@ -351,12 +416,13 @@ Public Class RemoteAppHostOptions
     Private Sub ApplyRecommended()
         DisableAllowListToggle.Checked = True
         AllowUnlistedToggle.Checked = False
-        SetTimeout(DisconnectedCombo, 30000)
+        SetTimeout(RemoteAppLogoffCombo, HostRules.RecommendedRemoteAppLogoffMs)
+        SetTimeout(DisconnectedCombo, HostRules.RecommendedDisconnectedMs)
         SetTimeout(IdleCombo, 0)
         LogoffToggle.Checked = False
-        SingleSessionToggle.Checked = True
         LogoffFromTrayToggle.Checked = True
         If WrapperToggle.Enabled Then WrapperToggle.Checked = True
+        SingleSessionToggle.Checked = HostRules.OneSessionRecommended(WrapperToggle.Checked)
         UacToggle.Checked = True
         HideLangBarToggle.Checked = True
     End Sub
@@ -411,7 +477,8 @@ Public Class RemoteAppHostOptions
             End If
         Next
 
-        Dim usingWrapper = current <> "" AndAlso Not current.ToLowerInvariant().EndsWith("\termsrv.dll")
+        Dim usingWrapper = HostRules.IsWrapperDll(current)
+        PreviousServiceDll = If(current = "", DefaultServiceDll, current)
         WrapperWasOn = usingWrapper
         WrapperToggle.Checked = usingWrapper
         WrapperToggle.Enabled = usingWrapper OrElse WrapperDll IsNot Nothing
@@ -423,33 +490,100 @@ Public Class RemoteAppHostOptions
         Else
             WrapperStatusLabel.Text = "Not installed. One active session on this computer: signing in at the console disconnects the remote apps, and the other way round."
         End If
-    End Sub
 
-    ''' <summary>Switches TermService between the wrapper and termsrv.dll and restarts it.</summary>
-    Private Sub SaveWrapper(enabled As Boolean)
-        If enabled AndAlso WrapperDll Is Nothing Then Return
-        Dim answer = MessageBox.Show("The Remote Desktop service will restart now. All remote sessions and apps on this computer are disconnected." & vbCrLf & vbCrLf & "Continue?",
-                                     "Host Options", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning)
-        If answer <> DialogResult.OK Then Return
-
-        Using p = Registry.LocalMachine.CreateSubKey(TermServiceParametersKey)
-            p.SetValue("ServiceDll", If(enabled, WrapperDll, DefaultServiceDll), RegistryValueKind.ExpandString)
-        End Using
-
-        Using service As New ServiceProcess.ServiceController("TermService")
-            If service.Status <> ServiceProcess.ServiceControllerStatus.Stopped Then
-                service.Stop() ' also stops the dependent services
-                service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30))
-            End If
-            service.Start()
-            service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(30))
-        End Using
+        ' The wrapper works only with the termsrv.dll versions it knows; "Active" above is read from the registry only
         Try
-            Using umrdp As New ServiceProcess.ServiceController("UmRdpService")
-                If umrdp.Status = ServiceProcess.ServiceControllerStatus.Stopped Then umrdp.Start()
+            Dim termsrv = IO.Path.Combine(Environment.SystemDirectory, "termsrv.dll")
+            If IO.File.Exists(termsrv) Then
+                Dim info = FileVersionInfo.GetVersionInfo(termsrv)
+                WrapperStatusLabel.Text &= " termsrv.dll " & info.FileMajorPart & "." & info.FileMinorPart & "." & info.FileBuildPart & "." & info.FilePrivatePart & "."
+                If usingWrapper Then WrapperStatusLabel.Text &= " If multiple sessions stop working after a Windows update, check it with offset-finder.exe of rdprrap (see the guide)."
+            End If
+        Catch
+        End Try
+
+        Try
+            Using state = Registry.LocalMachine.OpenSubKey(RdprrapStateKey, False)
+                If state IsNot Nothing AndAlso WrapperDll IsNot Nothing AndAlso
+                   HostRules.OriginalDllIsWrapper(Convert.ToString(state.GetValue("OriginalServiceDll", "")), IO.Path.GetDirectoryName(WrapperDll)) Then
+                    WrapperStatusLabel.Text &= " Warning: the rdprrap installer has the wrapper itself saved as the original DLL; do not run its uninstall, switch the wrapper off here instead."
+                End If
             End Using
         Catch
         End Try
     End Sub
+
+    ''' <summary>
+    ''' After a wrapper switch that did not happen: shows the real wrapper state and puts
+    ''' 'One session per user', already saved for the other state, back in line with it.
+    ''' </summary>
+    Private Sub KeepSingleSessionWithWrapper()
+        ReloadWrapperState()
+        Try
+            SingleSessionToggle.Checked = HostRules.OneSessionRecommended(WrapperWasOn)
+            Using terminalServer = Registry.LocalMachine.CreateSubKey(TerminalServerKey)
+                terminalServer.SetValue("fSingleSessionPerUser", If(SingleSessionToggle.Checked, 1, 0), RegistryValueKind.DWord)
+            End Using
+        Catch
+        End Try
+    End Sub
+
+    Private Sub ReloadWrapperState()
+        Loading = True
+        Try
+            LoadWrapperState()
+        Finally
+            Loading = False
+        End Try
+    End Sub
+
+    ''' <summary>The Windows services and the service DLL value, for HostRules.SwitchServiceDll.</summary>
+    Private Class WindowsServiceControl
+        Implements HostRules.IServiceControl
+
+        Private Shared ReadOnly Timeout As TimeSpan = TimeSpan.FromSeconds(30)
+
+        Public Function IsRunning(serviceName As String) As Boolean Implements HostRules.IServiceControl.IsRunning
+            Using service As New ServiceProcess.ServiceController(serviceName)
+                Return service.Status <> ServiceProcess.ServiceControllerStatus.Stopped
+            End Using
+        End Function
+
+        Public Sub StopService(serviceName As String) Implements HostRules.IServiceControl.StopService
+            Using service As New ServiceProcess.ServiceController(serviceName)
+                If service.Status = ServiceProcess.ServiceControllerStatus.Stopped Then Return
+                If service.Status <> ServiceProcess.ServiceControllerStatus.StopPending Then service.Stop() ' also stops the dependent services
+                service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Stopped, Timeout)
+            End Using
+        End Sub
+
+        Public Sub StartService(serviceName As String) Implements HostRules.IServiceControl.StartService
+            Using service As New ServiceProcess.ServiceController(serviceName)
+                If service.Status = ServiceProcess.ServiceControllerStatus.Running Then Return
+                If service.Status <> ServiceProcess.ServiceControllerStatus.StartPending Then service.Start()
+                service.WaitForStatus(ServiceProcess.ServiceControllerStatus.Running, Timeout)
+            End Using
+        End Sub
+
+        Public Sub SetServiceDll(path As String) Implements HostRules.IServiceControl.SetServiceDll
+            Using p = Registry.LocalMachine.CreateSubKey(TermServiceParametersKey)
+                p.SetValue("ServiceDll", path, RegistryValueKind.ExpandString)
+            End Using
+        End Sub
+    End Class
+
+    ''' <summary>Switches TermService between the wrapper and termsrv.dll and restarts it.</summary>
+    ''' <summary>Returns False when the service was left on, or put back to, the previous DLL.</summary>
+    Private Function SaveWrapper(enabled As Boolean) As Boolean
+        If enabled AndAlso WrapperDll Is Nothing Then Return True
+        Dim answer = MessageBox.Show("The Remote Desktop service will restart now. All remote sessions and apps on this computer are disconnected." & vbCrLf & vbCrLf & "Continue?",
+                                     "Host Options", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning)
+        If answer <> DialogResult.OK Then Return False
+
+        Dim result = HostRules.SwitchServiceDll(New WindowsServiceControl(), If(enabled, WrapperDll, DefaultServiceDll), PreviousServiceDll)
+        If result.Outcome = HostRules.SwitchOutcome.Switched Then Return True
+        MessageBox.Show(result.Message, "Host Options", MessageBoxButtons.OK, If(result.Outcome = HostRules.SwitchOutcome.RolledBack, MessageBoxIcon.Warning, MessageBoxIcon.Error))
+        Return False
+    End Function
 
 End Class

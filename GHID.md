@@ -44,9 +44,21 @@ Cu wrapper, consola si aplicatiile remote au fiecare sesiunea lor si pot fi folo
    rdprrap-installer.exe install
    ```
 4. Inapoi in **Host Options**:
-   - **Use RDP Wrapper**: On
-   - **One session per user**: Off
-   - **Save**. Serviciul Remote Desktop reporneste si sesiunile remote deschise se deconecteaza.
+   - **Use RDP Wrapper**: On (**One session per user** trece singur pe Off);
+   - **Save**. Serviciul Remote Desktop reporneste si sesiunile remote deschise se deconecteaza. Daca serviciul nu porneste cu wrapper-ul, se pune inapoi `termsrv.dll` si primesti un mesaj.
+
+**Verificare de compatibilitate** (inainte de instalare, si dupa un update Windows care a oprit sesiunile multiple), din folderul rdprrap, ca administrator:
+```
+offset-finder.exe --assert-all C:\Windows\System32\termsrv.dll
+```
+Daca verificarea pica, wrapper-ul nu merge cu acea versiune de `termsrv.dll`: lasa **Use RDP Wrapper** pe Off pana apare un release rdprrap nou. Versiunea `termsrv.dll` e afisata in Host Options.
+
+**Actualizare rdprrap** (un release nou peste cel instalat), in ordinea asta:
+1. Host Options > **Use RDP Wrapper**: Off > **Save**.
+2. `rdprrap-installer.exe install --force`
+3. Host Options > **Use RDP Wrapper**: On > **Save**.
+
+Daca rulezi `install --force` cu wrapper-ul pornit, installer-ul retine wrapper-ul drept DLL original, iar un `uninstall` ulterior lasa Remote Desktop fara DLL. Host Options afiseaza un avertisment in cazul asta.
 
 Pe un VM facut cu winpodx wrapper-ul e deja instalat; in Host Options doar il pornesti sau il opresti.
 
@@ -58,14 +70,18 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 |---|---|---|
 | Allow any program | On | orice program din VM poate fi pornit ca RemoteApp, nu doar cele publicate |
 | Allow unlisted programs (policy) | Off | acelasi lucru ca mai sus, prin politica; nu e nevoie de ambele |
-| End disconnected sessions after | 30 seconds | sesiunea ramasa dupa ce inchizi aplicatiile se inchide singura |
+| Log off RemoteApp sessions after | 30 seconds | sesiunea ramasa dupa ce inchizi ultima aplicatie se inchide singura |
+| End disconnected sessions after | 2 hours | o sesiune intrerupta cu aplicatii deschise (conexiune cazuta, host in sleep) ramane 2 ore, ca sa te poti reconecta fara sa pierzi lucrul nesalvat; dupa aceea se inchide |
 | Disconnect idle sessions after | Never | aplicatiile nu se deconecteaza cand nu lucrezi in ele |
 | Log off when a time limit is reached | Off | sesiunea se deconecteaza, nu se inchide fortat |
-| One session per user | On | Full desktop preia sesiunea din consola VMware |
+| One session per user | Off cu wrapper, On fara | cu wrapper, consola si aplicatiile au sesiuni separate; fara wrapper, Full desktop preia sesiunea din consola VMware |
 | RemoteApp Tray entries | On | fara ea nu merge **File Explorer** din tray-ul de pe host |
 | Use RDP Wrapper | On (daca e instalat) | consola si aplicatiile remote au sesiuni separate |
 | Show administrator prompts in remote apps | On | prompturile de administrator (UAC) apar pe host; altfel raman invizibile in VM si aplicatia pare blocata |
 | Hide the language bar | On | altfel bara de limba a VM-ului apare pe ecranul host-ului si ramane acolo |
+| Up to 60 frames per second | dupa preferinta | ridica limita de la 30 la 60 de cadre pe secunda in sesiunile remote; se aplica dupa repornirea VM-ului |
+
+Daca ai salvat Host Options cu o versiune mai veche de 6.6.0.0, la deschidere fereastra arata deja valorile noi la limitele de timp si la One session per user, cu o nota sus; se scriu cand apesi **Save**.
 
 **Save**, apoi inchide si porneste din nou aplicatiile remote ca setarile sa se aplice.
 
