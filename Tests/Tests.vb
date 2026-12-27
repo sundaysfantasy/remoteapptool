@@ -708,7 +708,8 @@ Module TestProgram
         CheckEqual("Attention", HostHealth.GuestService(before.SourceVersion, before.Installed, before.ImagePath, HostSystem.GuestImagePath(), before.InstalledVersion, before.Running, before.FirewallOpen, before.Port).State.ToString(), "health: not installed asks for attention")
 
         Dim user = "ratest" & Guid.NewGuid().ToString("N").Substring(0, 8)
-        Dim password = "Ra1!" & Guid.NewGuid().ToString("N")
+        ' At most 14 characters: for a longer one net.exe stops and asks a question
+        Dim password = "Ra1!" & Guid.NewGuid().ToString("N").Substring(0, 10)
         Dim net = Path.Combine(Environment.SystemDirectory, "net.exe")
         Try
             HostSystem.InstallGuestService(guestExe)
