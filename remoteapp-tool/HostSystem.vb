@@ -1,3 +1,4 @@
+Imports System.Diagnostics
 Imports System.Runtime.InteropServices
 Imports Microsoft.Win32
 
