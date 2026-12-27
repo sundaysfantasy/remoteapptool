@@ -170,7 +170,8 @@ De acum aplicatiile pornesc fara sa ceara parola.
 | pornesti o aplicatie | click pe iconita din tray > numele aplicatiei |
 | deschizi fisierele din VM | click pe iconita > **File Explorer** |
 | intri pe desktopul VM-ului | click pe iconita > **Full desktop** (ecran complet). Cu **One session per user** On preia sesiunea din consola VMware; cu wrapper si One session per user Off are sesiunea ei. |
-| inchizi sesiunea remote de pe un VM | sectiunea VM-ului > **Close session**. Intrebarea arata programele care ruleaza in sesiune |
+| inchizi sesiunea remote de pe un VM | sectiunea VM-ului > **Close session** |
+| vrei text mai clar in aplicatiile remote | e pornit implicit (**Font smoothing**, adica ClearType). La un VM adaugat cu o versiune mai veche: **VM settings** > **RDP options...** > Display > **Font smoothing** On |
 | schimbi parola salvata | sectiunea VM-ului > **VM settings** > **Credentials: ... (change...)** |
 | adaugi sau scoti aplicatii din meniu | sectiunea VM-ului > **VM settings** > **Refresh apps...** |
 | schimbi clipboard, drive-uri, monitoare pentru aplicatiile adaugate din tray | sectiunea VM-ului > **VM settings** > **RDP options...** |
@@ -180,7 +181,7 @@ Meniul are cate o sectiune pentru fiecare VM, cu numele lui si **online** / **of
 Sub numele VM-ului pot aparea, citite la 30 de secunde de la serviciul din VM:
 
 - **Needs attention: ...** cand ceva in VM nu e in regula (RemoteApp Tool mai vechi decat tray-ul, setarile neaplicate, Allow any program oprit, limita RemoteApp setata, wrapper oprit); tine mouse-ul pe rand pentru toata lista;
-- **Remote session open / disconnected, N programs** cand ai o sesiune remote pe acel VM;
+- **Remote session open / disconnected** cand ai o sesiune remote pe acel VM;
 - un rand care spune de ce VM-ul nu a putut fi intrebat si ce ai de facut (parola nesalvata, parola neacceptata, serviciul nu raspunde).
 
 ### 2.4 VM-uri si aplicatii adaugate din tray

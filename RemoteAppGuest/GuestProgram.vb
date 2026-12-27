@@ -11,7 +11,7 @@ Imports Microsoft.Win32
 ''' <summary>
 ''' RemoteApp Guest: a Windows service in the VM. RemoteApp Tray on the host connects to it,
 ''' signs in with a Windows account of the VM and asks for a report:
-'''   state      - settings of the VM and the sessions of that account with their programs
+'''   state      - settings of the VM and the sessions of that account
 '''   inventory  - the same, and the programs of the Start Menu with their icons
 ''' It only reads; nothing on the VM is changed and nothing received is used as a path or a command.
 ''' Started as:  "RemoteApp Guest.exe" service          by the Service Control Manager
@@ -259,14 +259,13 @@ Module GuestReader
         End Try
     End Function
 
-    ''' <summary>The sessions of one account, with the programs that run in each.</summary>
+    ''' <summary>The sessions of one account.</summary>
     Private Function ReadSessions(account As String) As List(Of GuestSession)
         Dim result As New List(Of GuestSession)
         Try
             Dim list As IntPtr
             Dim count As Integer
             If Not WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, list, count) Then Return result
-            Dim processes = Process.GetProcesses()
             Try
                 Dim console = WTSGetActiveConsoleSessionId()
                 Dim size = Marshal.SizeOf(GetType(WTS_SESSION_INFO))
@@ -280,15 +279,6 @@ Module GuestReader
                         .Id = info.SessionId,
                         .IsConsole = (info.SessionId = console),
                         .State = If(info.State = 0, "active", If(info.State = 4, "disconnected", "other"))}
-                    Dim names As New List(Of String)
-                    For Each p In processes
-                        Try
-                            If p.SessionId = info.SessionId Then names.Add(p.ProcessName)
-                        Catch
-                            ' A process that ended meanwhile
-                        End Try
-                    Next
-                    session.Programs = GuestData.ListPrograms(names)
                     result.Add(session)
                 Next
             Finally

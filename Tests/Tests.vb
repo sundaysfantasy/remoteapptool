@@ -103,8 +103,9 @@ Module TestProgram
         ' B1: nothing saved = recommended options, with LAN and without the credential prompt
         For Each empty In New String() {Nothing, "", "   ", CrLf}
             Dim rows = RdpOptionsStore.Parse(empty)
-            CheckEqual("6", RdpOptionsStore.RowCount(rows).ToString(), "empty text gives the recommended rows")
+            CheckEqual("7", RdpOptionsStore.RowCount(rows).ToString(), "empty text gives the recommended rows")
             CheckEqual("6", Find(rows, "connection type"), "recommended has connection type 6")
+            CheckEqual("1", Find(rows, "allow font smoothing"), "recommended has font smoothing on (ClearType text in remote windows)")
             CheckEqual("0", Find(rows, "networkautodetect"), "recommended has networkautodetect 0")
             Check(Find(rows, "prompt for credentials") Is Nothing, "recommended has no prompt for credentials")
         Next
@@ -143,7 +144,7 @@ Module TestProgram
 
         ' The recommended options in the file
         Dim recommendedLines = RdpLines(RdpOptionsStore.Recommended())
-        CheckEqual("9", recommendedLines.Count.ToString(), "recommended: six options and three always written ones")
+        CheckEqual("10", recommendedLines.Count.ToString(), "recommended: seven options and three always written ones")
         For Each expected In New String() {"disableremoteappcapscheck:i:1", "drivestoredirect:s:*", "redirectcomports:i:1", "use multimon:i:1",
                                            "connection type:i:6", "networkautodetect:i:0", "redirectclipboard:i:1", "redirectprinters:i:1", "devicestoredirect:s:"}
             Check(recommendedLines.Contains(expected), "recommended .rdp has " & expected)
@@ -162,12 +163,12 @@ Module TestProgram
         Check(RdpAddress.FollowsServer("192.168.29.130", "192.168.29.130", "VM11P"), "follows: equal to the server address")
         Check(RdpAddress.FollowsServer("vm11p", "192.168.29.130", "VM11P"), "follows: the computer name filled in automatically")
         Check(Not RdpAddress.FollowsServer("vm.example.com", "192.168.29.130", "VM11P"), "an address set by the user stays")
-        CheckEqual("6", RdpOptionsStore.RowCount(RdpOptionsStore.Parse("not an option list")).ToString(), "text without valid rows gives the recommended rows")
+        CheckEqual("7", RdpOptionsStore.RowCount(RdpOptionsStore.Parse("not an option list")).ToString(), "text without valid rows gives the recommended rows")
         CheckEqual("1", RdpOptionsStore.RowCount(RdpOptionsStore.Parse("broken" & CrLf & "audiomode|audiomode|i|2")).ToString(), "invalid lines are skipped")
 
         ' The recommended list round trips and is not taken for the old default
         Dim recommendedText = RdpOptionsStore.Serialize(RdpOptionsStore.Recommended())
-        CheckEqual("6", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(recommendedText)).ToString(), "recommended rows round trip")
+        CheckEqual("7", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(recommendedText)).ToString(), "recommended rows round trip")
         Check(Not RdpOptionsStore.IsLegacyDefault(recommendedText), "recommended list is not the old default")
 
         ' The old default list, as .NET saved it and as an XML reader returns it
@@ -482,8 +483,6 @@ Module TestProgram
             report.Apps.Add(New GuestApp With {.Name = "A & B <1>", .Path = "C:\Program Files\A\a.exe", .Arguments = "-p ""x y""", .WorkingDirectory = "C:\Program Files\A", .IconPng = png})
             report.Apps.Add(New GuestApp With {.Name = "Plain", .Path = "C:\p.exe"})
             Dim session As New GuestSession With {.Id = 3, .State = "disconnected", .IsConsole = False}
-            session.Programs.Add("Siemens.Automation.Portal")
-            session.Programs.Add("notepad (2)")
             report.Sessions.Add(session)
             report.Sessions.Add(New GuestSession With {.Id = 1, .State = "active", .IsConsole = True})
 
@@ -498,7 +497,7 @@ Module TestProgram
             CheckEqual("A & B <1>|C:\Program Files\A\a.exe|-p ""x y""|C:\Program Files\A", travelled.Apps(0).Name & "|" & travelled.Apps(0).Path & "|" & travelled.Apps(0).Arguments & "|" & travelled.Apps(0).WorkingDirectory, "app round trips with special characters")
             CheckEqual("137,80,78,71,1,2,3", String.Join(",", travelled.Apps(0).IconPng.Select(Function(b) b.ToString()).ToArray()), "the icon travels inside the report")
             Check(travelled.Apps(1).IconPng Is Nothing, "an app without icon has none")
-            CheckEqual("3|disconnected|False|Siemens.Automation.Portal;notepad (2)", travelled.Sessions(0).Id & "|" & travelled.Sessions(0).State & "|" & travelled.Sessions(0).IsConsole & "|" & String.Join(";", travelled.Sessions(0).Programs.ToArray()), "session round trips")
+            CheckEqual("3|disconnected|False", travelled.Sessions(0).Id & "|" & travelled.Sessions(0).State & "|" & travelled.Sessions(0).IsConsole, "session round trips")
             Check(travelled.Sessions(1).IsConsole, "console session is marked")
 
             ' As it is kept on the host: icons as files, their names in the XML
@@ -564,9 +563,6 @@ Module TestProgram
             End Try
             Check(threw, "a message cut short is reported")
         End Using
-
-        CheckEqual("notepad (2)|Siemens.Automation.Portal", String.Join("|", GuestData.ListPrograms(New String() {"svchost", "notepad", "RDPINIT", "Siemens.Automation.Portal", "Notepad", "dwm", ""}).ToArray()), "programs of a session: Windows left out, repeats counted")
-        CheckEqual("0", GuestData.ListPrograms(New String() {"csrss", "winlogon", "rdpclip"}).Count.ToString(), "a session with only Windows programs is empty")
 
         Check(GuestData.SameAccount("VM11P\Stefan", "stefan", "VM11P"), "the machine name counts as no domain")
         Check(GuestData.SameAccount(".\Stefan", "VM11P\stefan", "vm11p"), "a dot counts as no domain")
@@ -731,7 +727,7 @@ Module TestProgram
             CheckEqual(Environment.MachineName, own.State.MachineName, "state: machine name")
             CheckEqual(info.InstalledVersion, own.State.ToolVersion, "state: version of the service")
             CheckEqual("0", own.Apps.Count.ToString(), "state: no programs are sent")
-            Console.WriteLine("   own sessions: " & String.Join("; ", own.Sessions.Select(Function(s) s.Id & " " & s.State & If(s.IsConsole, " console", "") & " programs=" & s.Programs.Count).ToArray()))
+            Console.WriteLine("   own sessions: " & String.Join("; ", own.Sessions.Select(Function(s) s.Id & " " & s.State & If(s.IsConsole, " console", "")).ToArray()))
 
             ' Asked as an account of this computer, by user name and password, as RemoteApp Tray does
             Dim added = HostSystem.RunHidden(net, "user " & user & " " & password & " /add")
@@ -788,7 +784,7 @@ Module TestProgram
         Console.WriteLine("   machine=" & report.State.MachineName & " version=" & report.State.ToolVersion & " wrapper=" & report.State.WrapperActive &
                           " level=" & report.State.HostOptionsLevel & " limit=" & report.State.RemoteAppLimitMs & " apps=" & report.Apps.Count & " sessions=" & report.Sessions.Count)
         For Each session In report.Sessions
-            Console.WriteLine("   session " & session.Id & " " & session.State & If(session.IsConsole, " console", "") & ": " & String.Join(", ", session.Programs.Take(12).ToArray()))
+            Console.WriteLine("   session " & session.Id & " " & session.State & If(session.IsConsole, " console", ""))
         Next
         Check(report.State.MachineName <> "", "guest: machine name")
         Check(report.State.ToolVersion <> "", "guest: version")
@@ -973,7 +969,7 @@ Module TestProgram
             settings.SavedRDPOptions = ""
             settings.Save()
             settings.Reload()
-            CheckEqual("6", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(settings.SavedRDPOptions)).ToString(), "after Reset the recommended options are used")
+            CheckEqual("7", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(settings.SavedRDPOptions)).ToString(), "after Reset the recommended options are used")
 
             ' New install: no earlier settings at all
             AppSettingsFile.LegacyRoot = Path.Combine(work, "no-such-folder")

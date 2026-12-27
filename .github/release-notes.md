@@ -1,6 +1,10 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.8.0.0:
+New in 6.8.1.0:
+- Font smoothing (ClearType text in remote windows) is on in the recommended RDP options. Options you already saved are kept as they are; turn it on in RDP options > Display.
+- RemoteApp Tray: Close session asks its question at once, without a list of programs, and the menu line shows only "Remote session open" or "disconnected". The list showed the processes of the session, most of them started by Windows itself, not what you had open; a service cannot see the windows of a session.
+
+6.8.0.0:
 - RemoteApp Guest is now a Windows service in the VM (LocalSystem, starts with Windows, also with nobody signed in). RemoteApp Tray asks it directly over the network on TCP port 47631; no Remote Desktop connection is opened for it any more and the drives of the host are no longer needed. The connection is encrypted and signed, and the service answers only a client that signs in with a Windows account of the VM (the user and password saved in RemoteApp Tray). It only reads. The firewall rule is limited to the service program. The way through Remote Desktop of 6.7.0.0 is removed, together with its hidden RemoteApp entry.
 - RemoteApp Tool: when it starts and something on the computer is not set as remote apps need, it shows the changes with a switch and an explanation each. Apply makes the ones left on; the ones switched off are not offered again and stay in Host Options > Health check. It asks whether to restart Windows when a change needs it. This replaces opening Host Options by itself on a new computer. It also appears after a new version that brings something to change, for example the service to update.
 - Host Options, Health check: new rows RemoteApp Guest service (install, update, remove), Administrator prompts and Language bar. Disconnected sessions that are never ended now count as something to fix (2 hours recommended).

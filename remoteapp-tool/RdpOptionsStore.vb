@@ -18,6 +18,7 @@ Public Module RdpOptionsStore
             {"redirectcomports", "redirectcomports", "i", "1"},
             {"use_multimon", "use multimon", "i", "1"},
             {"connection_type", "connection type", "i", "6"},
+            {"allow_font_smoothing", "allow font smoothing", "i", "1"},
             {"networkautodetect", "networkautodetect", "i", "0"}
         }
     End Function

@@ -17,15 +17,13 @@ Public Class GuestApp
     Public IconPng As Byte()
 End Class
 
-''' <summary>A session of the asking user on the VM.</summary>
+''' <summary>A session of the asking user on the VM. A service cannot see the windows of a session, so it reports no programs.</summary>
 Public Class GuestSession
     Public Id As Integer
     ''' <summary>"active", "disconnected" or "other".</summary>
     Public State As String = ""
     ''' <summary>True for the session of the physical (VMware) console.</summary>
     Public IsConsole As Boolean
-    ''' <summary>Programs running in the session, without the ones that belong to Windows.</summary>
-    Public Programs As New List(Of String)
 End Class
 
 ''' <summary>What RemoteApp Guest reports about the VM. Text values are empty when they could not be read.</summary>
@@ -152,33 +150,6 @@ Public Module GuestData
         Return result
     End Function
 
-    ' Programs of Windows itself that run in every session; they are not listed as open programs
-    Private ReadOnly WindowsProcesses As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
-        "rdpinit", "rdpshell", "rdpclip", "dwm", "csrss", "winlogon", "fontdrvhost", "sihost", "svchost", "taskhostw",
-        "runtimebroker", "dllhost", "ctfmon", "conhost", "textinputhost", "shellexperiencehost", "startmenuexperiencehost",
-        "searchhost", "searchapp", "applicationframehost", "systemsettings", "systemsettingsbroker", "backgroundtaskhost",
-        "smartscreen", "securityhealthsystray", "useroobebroker", "lockapp", "logonui", "atbroker", "tabtip", "widgets",
-        "widgetservice", "phoneexperiencehost", "crossdeviceservice", "crossdeviceresume", "msedgewebview2", "shellhost",
-        "aggregatorhost", "wudfhost", "tsprogress", "userinit", "mobsync", "rdpinput", "tstheme", "dashost", "wmiprvse",
-        "remoteapp guest", "idle", "system"}
-
-    ''' <summary>
-    ''' The programs of a session as shown to the user: the ones of Windows itself left out,
-    ''' each name once, with a count when it runs several times, sorted.
-    ''' </summary>
-    Public Function ListPrograms(processNames As IEnumerable(Of String)) As List(Of String)
-        Dim counts As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
-        For Each name In processNames
-            Dim text = If(name, "").Trim()
-            If text = "" OrElse WindowsProcesses.Contains(text) Then Continue For
-            Dim n As Integer
-            counts.TryGetValue(text, n)
-            counts(text) = n + 1
-        Next
-        Return counts.OrderBy(Function(p) p.Key, StringComparer.CurrentCultureIgnoreCase).
-            Select(Function(p) If(p.Value > 1, p.Key & " (" & p.Value & ")", p.Key)).ToList()
-    End Function
-
     ''' <summary>"VM11P\Stefan" and "stefan" name the same account; ".\" and the machine name count as no domain.</summary>
     Public Function SameAccount(a As String, b As String, machineName As String) As Boolean
         Return String.Equals(AccountKey(a, machineName), AccountKey(b, machineName), StringComparison.OrdinalIgnoreCase)
@@ -231,9 +202,6 @@ Public Module GuestData
                 New XAttribute("id", session.Id),
                 New XAttribute("state", session.State),
                 New XAttribute("console", If(session.IsConsole, "1", "0")))
-            For Each program In session.Programs
-                item.Add(New XElement("program", program))
-            Next
             root.Add(item)
         Next
         Return New XDocument(root)
@@ -273,9 +241,6 @@ Public Module GuestData
         For Each item In doc.Root.Elements("session")
             Dim session As New GuestSession With {.State = Attr(item, "state"), .IsConsole = (Attr(item, "console") = "1")}
             Integer.TryParse(Attr(item, "id"), session.Id)
-            For Each program In item.Elements("program")
-                session.Programs.Add(program.Value)
-            Next
             report.Sessions.Add(session)
         Next
         Return report

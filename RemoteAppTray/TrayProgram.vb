@@ -167,10 +167,8 @@ Public Class TrayProgram
                 End If
                 Dim remote = guest.Report.Sessions.Where(Function(x) Not x.IsConsole).ToList()
                 If remote.Count > 0 Then
-                    Dim running = remote.Sum(Function(x) x.Programs.Count)
                     Dim state = If(remote.Any(Function(x) x.State = "active"), "open", "disconnected")
-                    Menu.Items.Add(New ToolStripMenuItem("Remote session " & state & ", " & running & If(running = 1, " program", " programs")) With {
-                        .Enabled = False, .ToolTipText = String.Join(vbCrLf, remote.SelectMany(Function(x) x.Programs).ToArray())})
+                    Menu.Items.Add(New ToolStripMenuItem("Remote session " & state) With {.Enabled = False})
                 End If
             End If
 
@@ -373,34 +371,9 @@ Public Class TrayProgram
     End Sub
 
     Private Sub CloseSession(host As String, template As RdpApp)
-        ' The programs running in the remote sessions of the saved user, when RemoteApp Guest answers
-        Dim programs As List(Of String) = Nothing
-        Dim remoteSessions = 0
-        If VmStatus.IsOnline(host).GetValueOrDefault(True) AndAlso SavedUser(host) IsNot Nothing Then
-            Dim answer = AskGuest(host, GuestData.CommandState, 5000, "Reading the open programs of " & host & "...")
-            If answer IsNot Nothing AndAlso answer.Report IsNot Nothing Then
-                programs = New List(Of String)
-                For Each session In answer.Report.Sessions
-                    If session.IsConsole Then Continue For
-                    remoteSessions += 1
-                    programs.AddRange(session.Programs)
-                Next
-            End If
-        End If
-
-        Dim text = "Close the remote session on " & host & "?" & vbCrLf & vbCrLf
-        If programs Is Nothing Then
-            text &= "The remote apps open on it are closed and unsaved work in them is lost. (The list of open programs could not be read from the VM.)"
-        ElseIf remoteSessions = 0 Then
-            text &= "The VM reports no remote session of the saved user."
-        ElseIf programs.Count = 0 Then
-            text &= "No program is running in it."
-        Else
-            text &= "These programs run in it; they are closed and unsaved work in them is lost:" & vbCrLf & vbCrLf & "  " & String.Join(vbCrLf & "  ", programs.Take(14).ToArray())
-            If programs.Count > 14 Then text &= vbCrLf & "  ... and " & (programs.Count - 14) & " more"
-        End If
-        text &= vbCrLf & vbCrLf & "The session of the VMware console is not affected."
-        Dim choice = MessageBox.Show(text, "RemoteApp Tray", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+        Dim choice = MessageBox.Show("Close the remote session on " & host & "?" & vbCrLf & vbCrLf &
+                                     "The remote apps open on it are closed and unsaved work in them is lost. The session of the VMware console is not affected.",
+                                     "RemoteApp Tray", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
         If choice = DialogResult.OK Then LaunchLogoff(host, template)
     End Sub
 
