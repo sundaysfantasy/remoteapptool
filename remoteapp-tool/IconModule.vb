@@ -29,16 +29,18 @@ Module IconModule
             End Try
 
             If Not IconLoadError Then
-                Dim sIcon As IconLib.SingleIcon
-                If IconSourceIndex = 0 Then
-                    sIcon = mIcon.FirstOrDefault
-                Else
-                    sIcon = mIcon.Item(IconSourceIndex)
-                End If
-
                 Try
-                    sIcon.Save(IcoDestPath)
-                    success = True
+                    ' An index outside the icons of the file (also a negative one, which is a resource ID) falls back to the first icon
+                    Dim sIcon As IconLib.SingleIcon
+                    If IconSourceIndex > 0 AndAlso IconSourceIndex < mIcon.Count Then
+                        sIcon = mIcon.Item(IconSourceIndex)
+                    Else
+                        sIcon = mIcon.FirstOrDefault
+                    End If
+                    If sIcon IsNot Nothing Then
+                        sIcon.Save(IcoDestPath)
+                        success = True
+                    End If
                 Catch Ex As Exception
 
                 End Try

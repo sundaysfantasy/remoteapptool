@@ -95,6 +95,11 @@ Public Class TrayProgram
         Return New ToolStripLabel(text) With {.Font = UiFont(9, FontStyle.Bold), .ForeColor = TextSecondary}
     End Function
 
+    ''' <summary>A menu shows "&amp;" as an underline of the next letter; doubled, it is shown as it is.</summary>
+    Private Shared Function MenuText(text As String) As String
+        Return text.Replace("&", "&&")
+    End Function
+
     Private Sub BuildMenu()
         Menu.Items.Clear()
         Dim apps = LoadApps()
@@ -102,13 +107,15 @@ Public Class TrayProgram
 
         ' Apps
         Menu.Items.Add(Header("Apps"))
-        If apps.Count = 0 Then
+        If LoadAppsError <> "" Then
+            Menu.Items.Add(New ToolStripMenuItem("The apps folder cannot be read: " & MenuText(LoadAppsError)) With {.Enabled = False})
+        ElseIf apps.Count = 0 Then
             Menu.Items.Add(New ToolStripMenuItem("No .rdp files in the apps folder") With {.Enabled = False})
         Else
             Dim multipleHosts = apps.Select(Function(a) a.Host).Distinct().Count() > 1
             For Each app In apps
                 Dim a = app
-                Dim text = If(multipleHosts, a.Name & "   (" & a.Host & ")", a.Name)
+                Dim text = MenuText(If(multipleHosts, a.Name & "   (" & a.Host & ")", a.Name))
                 Menu.Items.Add(New ToolStripMenuItem(text, Nothing, Sub(s, e) RunSafe(Sub() Launch(a))))
             Next
         End If

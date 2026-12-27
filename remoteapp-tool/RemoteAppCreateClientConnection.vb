@@ -258,7 +258,8 @@ Public Class RemoteAppCreateClientConnection
             RDP.ShortcutOnDesktop = ShortcutDesktopCheckBox.Checked
             RDP.ShortcutInStart = ShortcutStartCheckBox.Checked
             RDP.ShortcutSubfolderInStart = SubfolderRadioButton.Checked
-            RDP.ProductRemoteTag = ShortcutTagTextBox.Text
+            ' No tag when the box is not ticked
+            RDP.ProductRemoteTag = If(ShortcutTagCheckBox.Checked, ShortcutTagTextBox.Text, "")
             RDP.PerUser = PerUserRadioButton.Checked
 
             Dim FilesToDelete As New ArrayList

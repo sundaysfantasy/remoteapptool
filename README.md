@@ -32,15 +32,11 @@ If you have questions, comments or suggestions about RemoteApp Tool, please visi
 
 ## Download
 
-**Latest:**
+This is a fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0, with RemoteApp Tray for the host and a setup guide in Romanian (GHID.md, included in the archive).
 
-[RemoteApp Tool 6.1.0.0 Installer](https://github.com/kimmknight/remoteapptool/releases/download/v6.1.0.0/RemoteApp.Tool.6100.msi)
+Releases of this fork: [github.com/sundaysfantasy/remoteapptool/releases](https://github.com/sundaysfantasy/remoteapptool/releases)
 
-[RemoteApp Tool 6.1.0.0 Zip](https://github.com/kimmknight/remoteapptool/releases/download/v6.1.0.0/RemoteApp.Tool.6100.zip)
-
-Please note: The latest installer no longer works on Windows XP, use the Zip instead.
-
-Other recent releases are available [here](https://github.com/kimmknight/remoteapptool/releases), and really old releases are available [here](https://github.com/kimmknight/remoteapptool/wiki/Version-history-(pre-GitHub)).
+Releases of the original project are available [here](https://github.com/kimmknight/remoteapptool/releases).
 
 ## User guide
 

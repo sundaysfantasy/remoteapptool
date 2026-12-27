@@ -66,16 +66,21 @@ Module RdpConnections
         Return app
     End Function
 
+    ''' <summary>Why the apps folder could not be read by the last LoadApps; empty when it was read.</summary>
+    Public LoadAppsError As String = ""
+
     Public Function LoadApps() As List(Of RdpApp)
         Dim result As New List(Of RdpApp)
         Dim folder = AppsFolder
+        LoadAppsError = ""
         Try
             Directory.CreateDirectory(folder)
             For Each f In Directory.GetFiles(folder, "*.rdp")
                 Dim app = ReadApp(f)
                 If app IsNot Nothing Then result.Add(app)
             Next
-        Catch
+        Catch ex As Exception
+            LoadAppsError = ex.Message
         End Try
         Return result.OrderBy(Function(a) a.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
     End Function

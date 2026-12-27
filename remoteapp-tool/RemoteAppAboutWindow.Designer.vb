@@ -73,7 +73,7 @@ Partial Class RemoteAppAboutWindow
         Me.SiteLinkLabel.Size = New System.Drawing.Size(350, 30)
         Me.SiteLinkLabel.TabIndex = 1
         Me.SiteLinkLabel.TabStop = True
-        Me.SiteLinkLabel.Text = "https://github.com/kimmknight/remoteapptool"
+        Me.SiteLinkLabel.Text = "https://github.com/sundaysfantasy/remoteapptool"
         Me.SiteLinkLabel.TextAlign = System.Drawing.ContentAlignment.MiddleCenter
         '
         'IconLibCreatedByLabel

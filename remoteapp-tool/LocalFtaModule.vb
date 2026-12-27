@@ -7,8 +7,15 @@ Module LocalFtaModule
         Dim RemoveCount As Integer = 0
 
         For Each KeyName In KeyNames
-            Dim FTAkey As Microsoft.Win32.RegistryKey = My.Computer.Registry.ClassesRoot.OpenSubKey(KeyName)
-            Dim RAvalue As String = FTAkey.GetValue("RemoteApp", "")
+            ' Keys that cannot be opened are skipped
+            Dim RAvalue As String = ""
+            Try
+                Dim FTAkey As Microsoft.Win32.RegistryKey = My.Computer.Registry.ClassesRoot.OpenSubKey(KeyName)
+                If FTAkey Is Nothing Then Continue For
+                RAvalue = FTAkey.GetValue("RemoteApp", "")
+            Catch ex As Exception
+                Continue For
+            End Try
             If Not RAvalue = "" Then
                 For Each KeyName2 In KeyNames
                     Try

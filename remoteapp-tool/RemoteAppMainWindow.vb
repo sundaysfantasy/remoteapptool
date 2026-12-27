@@ -196,7 +196,7 @@ Public Class RemoteAppMainWindow
     End Sub
 
     Private Sub WebsiteToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles WebsiteToolStripMenuItem.Click
-        System.Diagnostics.Process.Start("https://github.com/kimmknight/remoteapptool")
+        System.Diagnostics.Process.Start("https://github.com/sundaysfantasy/remoteapptool")
     End Sub
 
     Private Sub RemoveUnusedFileTypeAssociationsToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles RemoveUnusedFileTypeAssociationsToolStripMenuItem.Click

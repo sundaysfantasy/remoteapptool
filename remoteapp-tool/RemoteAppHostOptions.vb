@@ -133,7 +133,7 @@ Public Class RemoteAppHostOptions
         ' RemoteApp
         CardFlow.Controls.Add(MakeSectionHeader("RemoteApp"))
         DisableAllowListToggle = MakeToggle()
-        CardFlow.Controls.Add(MakeSettingCard("Allow any program", "Any program can be started as a RemoteApp, not only the published ones. Not recommended.", DisableAllowListToggle))
+        CardFlow.Controls.Add(MakeSettingCard("Allow any program", "Any program can be started as a RemoteApp, not only the published ones.", DisableAllowListToggle))
         AllowUnlistedToggle = MakeToggle()
         CardFlow.Controls.Add(MakeSettingCard("Allow unlisted programs (policy)", "Same as above, set through the Group Policy registry key.", AllowUnlistedToggle))
 

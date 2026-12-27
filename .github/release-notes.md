@@ -1,6 +1,13 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.6.0.2:
+New in 6.6.1.0:
+- MSI installer: the shortcut tag is left out when its box is not ticked.
+- Create Client Connection: an icon index outside the icons of the file no longer stops the creation; the first icon is used.
+- RemoteApp Tray: names with "&" are shown correctly in the menu; an apps folder that cannot be read is reported as such instead of "No .rdp files".
+- Removing unused file type associations skips registry keys that cannot be opened.
+- Host Options: "Allow any program" no longer says "Not recommended". Website links and README point to this fork.
+
+6.6.0.2:
 - RemoteApp Tray: "Close session" for each VM logs off the remote session on it (logoff.exe run as a RemoteApp), after a confirmation. Needs Host Options > RemoteApp Tray entries saved once with this version in the VM.
 
 6.6.0.1:
