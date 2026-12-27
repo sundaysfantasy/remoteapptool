@@ -9,8 +9,9 @@ Imports RemoteAppLib
 ''' <summary>
 ''' Tests of the parts of RemoteApp Tool that have no window. Run Tests.exe;
 ''' exit code 0 = all passed. The registry tests write only under
-''' HKLM\SOFTWARE\RemoteApp Tool Tests and need administrator rights;
-''' --skip-registry leaves them out.
+''' HKLM\SOFTWARE\RemoteApp Tool Tests and need administrator rights.
+''' --skip-registry leaves out the tests that use the libraries of the program,
+''' which need the Visual Basic runtime of the .NET Framework (not present in Mono).
 ''' </summary>
 Module TestProgram
 
@@ -47,8 +48,9 @@ Module TestProgram
         Group("Icon value", AddressOf IconValueTests)
         If Environment.OSVersion.Platform = PlatformID.Win32NT Then Group("user.config path of .NET", AddressOf UserConfigPathTests)
         If Array.IndexOf(args, "--skip-registry") >= 0 Then
-            Console.WriteLine("== Registry: skipped")
+            Console.WriteLine("== .rdp file, Registry: skipped")
         Else
+            Group(".rdp file", AddressOf RdpFileTests)
             Group("Registry", AddressOf RegistryTests)
         End If
         Console.WriteLine(Passed & " passed, " & Failed & " failed")
@@ -68,6 +70,12 @@ Module TestProgram
         "span_monitors|span monitors|i|1",
         "use_multimon|use multimon|i|1"
     }
+
+    Private Const AlwaysWritten As String = "redirectclipboard:i:1" & CrLf & "redirectprinters:i:1" & CrLf & "redirectcomports:i:0" & CrLf & "devicestoredirect:s:" & CrLf & "use multimon:i:0"
+
+    Private Function RdpLines(rows As String(,)) As List(Of String)
+        Return New List(Of String)(RdpOptionsStore.ToRdpLines(rows).Split(New String() {CrLf}, StringSplitOptions.None))
+    End Function
 
     Private Function Find(rows As String(,), rdpName As String) As String
         For r = 0 To RdpOptionsStore.RowCount(rows) - 1
@@ -95,8 +103,8 @@ Module TestProgram
         Dim editorEmpty(-1, 3) As String
         CheckEqual("(none)", RdpOptionsStore.Serialize(editorEmpty), "the empty result of the options window is saved as (none)")
         CheckEqual("0", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(RdpOptionsStore.Serialize(editorEmpty))).ToString(), "zero rows round trip")
-        CheckEqual("", RdpOptionsStore.ToRdpLines(none), "zero rows add nothing to the .rdp file")
-        CheckEqual("", RdpOptionsStore.ToRdpLines(New String(,) {{}}), "an array without columns adds nothing to the .rdp file")
+        CheckEqual(AlwaysWritten, RdpOptionsStore.ToRdpLines(none), "zero rows give only the always written options")
+        CheckEqual(AlwaysWritten, RdpOptionsStore.ToRdpLines(New String(,) {{}}), "an array without columns gives only the always written options")
 
         ' Round trip, both kinds of line ends, a value with the separator in it
         Dim custom = "audiomode|audiomode|i|2" & CrLf & "x|shell working directory|s|C:\a|b"
@@ -105,7 +113,40 @@ Module TestProgram
         CheckEqual("C:\a|b", Find(parsed, "shell working directory"), "a value keeps its | character")
         CheckEqual(custom, RdpOptionsStore.Serialize(parsed), "rows round trip")
         CheckEqual("2", RdpOptionsStore.RowCount(RdpOptionsStore.Parse(custom.Replace(CrLf, ChrW(10)))).ToString(), "rows separated by LF only are read")
-        CheckEqual("audiomode:i:2" & CrLf & "shell working directory:s:C:\a|b", RdpOptionsStore.ToRdpLines(parsed), ".rdp lines")
+        CheckEqual("audiomode:i:2" & CrLf & "shell working directory:s:C:\a|b" & CrLf & AlwaysWritten, RdpOptionsStore.ToRdpLines(parsed), ".rdp lines")
+
+        ' B6: an option switched off is in the file, whatever the default of the client is
+        Dim comOff = RdpLines(RdpOptionsStore.Parse("redirectcomports|redirectcomports|i|0"))
+        Check(comOff.Contains("redirectcomports:i:0"), "COM ports off is written")
+        Dim clipOff = RdpLines(RdpOptionsStore.Parse("redirectclipboard|redirectclipboard|i|0"))
+        Check(clipOff.Contains("redirectclipboard:i:0"), "clipboard off is written")
+        Check(Not clipOff.Contains("redirectclipboard:i:1"), "clipboard is written once")
+        Check(clipOff.Contains("redirectprinters:i:1"), "an unchanged option is written with the value shown")
+        CheckEqual("5", clipOff.Count.ToString(), "five always written options")
+        Dim upper = RdpLines(RdpOptionsStore.Parse("x|Use Multimon|i|1"))
+        CheckEqual("5", upper.Count.ToString(), "an option is not written twice when its name differs in letter case")
+
+        ' The recommended options in the file
+        Dim recommendedLines = RdpLines(RdpOptionsStore.Recommended())
+        CheckEqual("9", recommendedLines.Count.ToString(), "recommended: six options and three always written ones")
+        For Each expected In New String() {"disableremoteappcapscheck:i:1", "drivestoredirect:s:*", "redirectcomports:i:1", "use multimon:i:1",
+                                           "connection type:i:6", "networkautodetect:i:0", "redirectclipboard:i:1", "redirectprinters:i:1", "devicestoredirect:s:"}
+            Check(recommendedLines.Contains(expected), "recommended .rdp has " & expected)
+        Next
+        For Each name In New String() {"redirectclipboard", "redirectprinters", "redirectcomports", "devicestoredirect", "use multimon"}
+            Check(RdpOptionsStore.ExplicitDefault(name) IsNot Nothing, "always written: " & name)
+        Next
+        Check(RdpOptionsStore.ExplicitDefault("audiomode") Is Nothing, "audiomode is written only when changed")
+
+        ' R5: the alternate address
+        CheckEqual("", RdpAddress.AlternateToWrite("192.168.29.130", "192.168.29.130"), "same address is not written twice")
+        CheckEqual("", RdpAddress.AlternateToWrite("VM11P", " vm11p "), "same name in another letter case is not written twice")
+        CheckEqual("", RdpAddress.AlternateToWrite("VM11P", ""), "an empty alternate address is not written")
+        CheckEqual("vm.example.com", RdpAddress.AlternateToWrite("192.168.29.130", " vm.example.com "), "another address is written")
+        Check(RdpAddress.FollowsServer("", "VM11P", "VM11P"), "follows: empty")
+        Check(RdpAddress.FollowsServer("192.168.29.130", "192.168.29.130", "VM11P"), "follows: equal to the server address")
+        Check(RdpAddress.FollowsServer("vm11p", "192.168.29.130", "VM11P"), "follows: the computer name filled in automatically")
+        Check(Not RdpAddress.FollowsServer("vm.example.com", "192.168.29.130", "VM11P"), "an address set by the user stays")
         CheckEqual("6", RdpOptionsStore.RowCount(RdpOptionsStore.Parse("not an option list")).ToString(), "text without valid rows gives the recommended rows")
         CheckEqual("1", RdpOptionsStore.RowCount(RdpOptionsStore.Parse("broken" & CrLf & "audiomode|audiomode|i|2")).ToString(), "invalid lines are skipped")
 
@@ -127,6 +168,46 @@ Module TestProgram
     End Sub
 
 #End Region
+
+    ''' <summary>The whole .rdp text, put together as Create Client Connection does.</summary>
+    Private Function RdpText(server As String, alternate As String, rows As String(,)) As List(Of String)
+        Dim rdp As New RDPFileLib.RDPFile With {
+            .full_address = server,
+            .alternate_full_address = RdpAddress.AlternateToWrite(server, alternate),
+            .server_port = 3389,
+            .remoteapplicationname = "TIA Portal",
+            .remoteapplicationprogram = "||TIA",
+            .remoteapplicationmode = 1,
+            .alternate_shell = "rdpinit.exe",
+            .AdditionalOptions = RdpOptionsStore.ToRdpLines(rows)
+        }
+        Dim text As String = rdp.GetRDPstring()
+        Return New List(Of String)(text.Split(New String() {CrLf}, StringSplitOptions.RemoveEmptyEntries))
+    End Function
+
+    Private Function PropertyName(line As String) As String
+        Return line.Substring(0, line.IndexOf(":"c)).ToLowerInvariant()
+    End Function
+
+    Private Sub RdpFileTests()
+        Dim lines = RdpText("192.168.29.130", "192.168.29.130", RdpOptionsStore.Recommended())
+        Dim names As New List(Of String)
+        For Each line In lines
+            Check(Not names.Contains(PropertyName(line)), "property written once: " & line)
+            names.Add(PropertyName(line))
+        Next
+        For Each expected In New String() {"full address:s:192.168.29.130", "remoteapplicationmode:i:1", "remoteapplicationprogram:s:||TIA", "alternate shell:s:rdpinit.exe",
+                                           "connection type:i:6", "networkautodetect:i:0", "redirectclipboard:i:1", "drivestoredirect:s:*", "use multimon:i:1"}
+            Check(lines.Contains(expected), ".rdp has " & expected)
+        Next
+        Check(Not names.Contains("alternate full address"), "R5: no alternate address when it is the server address")
+        Check(Not names.Contains("prompt for credentials"), "no credential prompt line")
+
+        lines = RdpText("192.168.29.130", "vm.example.com", RdpOptionsStore.Parse(RdpOptionsStore.NoneMarker))
+        Check(lines.Contains("alternate full address:s:vm.example.com"), "R5: another alternate address is written")
+        Check(lines.Contains("redirectcomports:i:0"), "B6: without options, COM ports are written as off")
+        Check(lines.Contains("use multimon:i:0"), "B6: without options, all monitors is written as off")
+    End Sub
 
 #Region "Settings file"
 

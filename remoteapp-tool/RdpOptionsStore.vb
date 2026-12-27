@@ -33,6 +33,27 @@ Public Module RdpOptionsStore
         "use multimon=1"
     }
 
+    ''' <summary>
+    ''' Options always written to the .rdp file, with the value the options window shows
+    ''' when they were not changed. For these the default in the Microsoft documentation
+    ''' differs from the one shown, so leaving the line out would not give the shown value.
+    ''' </summary>
+    Private ReadOnly ExplicitRows As String(,) = {
+        {"redirectclipboard", "redirectclipboard", "i", "1"},
+        {"redirectprinters", "redirectprinters", "i", "1"},
+        {"redirectcomports", "redirectcomports", "i", "0"},
+        {"devicestoredirect", "devicestoredirect", "s", ""},
+        {"use_multimon", "use multimon", "i", "0"}
+    }
+
+    ''' <summary>The value the options window shows for an always written option; Nothing for other options.</summary>
+    Public Function ExplicitDefault(rdpName As String) As String
+        For r = 0 To ExplicitRows.GetLength(0) - 1
+            If String.Equals(ExplicitRows(r, 1), rdpName, StringComparison.OrdinalIgnoreCase) Then Return ExplicitRows(r, 3)
+        Next
+        Return Nothing
+    End Function
+
     ''' <summary>Number of option rows; arrays of another shape count as empty.</summary>
     Public Function RowCount(rows As String(,)) As Integer
         If rows Is Nothing OrElse rows.GetLength(1) < 4 Then Return 0
@@ -82,11 +103,21 @@ Public Module RdpOptionsStore
         Return String.Join(ChrW(13) & ChrW(10), lines.ToArray())
     End Function
 
-    ''' <summary>The lines added to the .rdp file (name:type:value).</summary>
+    ''' <summary>
+    ''' The lines added to the .rdp file (name:type:value): the rows, then the always
+    ''' written options that are not among the rows.
+    ''' </summary>
     Public Function ToRdpLines(rows As String(,)) As String
         Dim lines As New List(Of String)
+        Dim names As New List(Of String)
         For r = 0 To RowCount(rows) - 1
             lines.Add(rows(r, 1) & ":" & rows(r, 2) & ":" & rows(r, 3))
+            names.Add(rows(r, 1).Trim().ToLowerInvariant())
+        Next
+        For r = 0 To ExplicitRows.GetLength(0) - 1
+            If Not names.Contains(ExplicitRows(r, 1)) Then
+                lines.Add(ExplicitRows(r, 1) & ":" & ExplicitRows(r, 2) & ":" & ExplicitRows(r, 3))
+            End If
         Next
         Return String.Join(ChrW(13) & ChrW(10), lines.ToArray())
     End Function
@@ -106,6 +137,31 @@ Public Module RdpOptionsStore
             seen.Add(pair)
         Next
         Return seen.Contains("prompt for credentials=1") AndAlso seen.Contains("promptcredentialonce=0")
+    End Function
+
+End Module
+
+''' <summary>Rules for the two address fields of Create Client Connection.</summary>
+Public Module RdpAddress
+
+    Private Function Same(a As String, b As String) As Boolean
+        If a Is Nothing Then a = ""
+        If b Is Nothing Then b = ""
+        Return String.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ''' <summary>
+    ''' True when the alternate address was not set apart by the user: it is empty, equal to
+    ''' the server address it was filled from, or the name of this computer (the old automatic value).
+    ''' </summary>
+    Public Function FollowsServer(alternate As String, previousServer As String, computerName As String) As Boolean
+        Return Same(alternate, "") OrElse Same(alternate, previousServer) OrElse Same(alternate, computerName)
+    End Function
+
+    ''' <summary>The alternate address for the .rdp file: empty (not written) when it is the server address.</summary>
+    Public Function AlternateToWrite(server As String, alternate As String) As String
+        If Same(alternate, "") OrElse Same(alternate, server) Then Return ""
+        Return alternate.Trim()
     End Function
 
 End Module

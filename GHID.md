@@ -73,9 +73,9 @@ La prima deschidere pe un VM, setarile de mai jos sunt deja selectate; apesi doa
 
 1. Butonul **+** (sau **New RemoteApp (advanced)...**) > alegi `.exe`-ul aplicatiei.
 2. Selectezi aplicatia in lista > butonul **Create Client Connection...**:
-   - **Server address**: IP-ul VM-ului;
+   - **Server address**: IP-ul VM-ului (campul **Alternate server address** il urmeaza singur; il schimbi doar daca VM-ul are si o a doua adresa);
    - **RDP file** (nu MSI installer);
-   - **RDP options...**: aici alegi ce trece intre host si VM (Clipboard, Drives `*` pentru drive-urile host-ului etc.) > **Save**;
+   - **RDP options...**: aici alegi ce trece intre host si VM (Clipboard, Drives `*` pentru drive-urile host-ului etc.) > **Save**. Clipboard, Printers, Serial (COM) ports, Plug and Play devices si Use all monitors se scriu mereu in `.rdp`, cu valoarea din fereastra;
    - **Create...** > salvezi fisierul `.rdp`.
 3. Repeti pentru fiecare aplicatie.
 4. Copiezi fisierele `.rdp` pe host (folder partajat, stick, drag and drop in VMware).

@@ -81,11 +81,14 @@ Public Class RDPOptionsWindow
         Options.Add(o)
     End Sub
 
+    ' Default values are those of the Microsoft documentation of .rdp files, where it lists the option.
+    ' Where the options window shows another value, the option is in RdpOptionsStore.ExplicitRows
+    ' and is always written to the file.
     Private Sub DefineOptions()
         Dim T = EditorKind.Toggle, C = EditorKind.Choice, E = EditorKind.EditableChoice, X = EditorKind.Text, N = EditorKind.Number
 
         ' Display
-        Add("Display", "use multimon", "i", "0", T, "Use all monitors", "RemoteApp windows can be moved to and maximized on any local monitor.")
+        Add("Display", "use multimon", "i", RdpOptionsStore.ExplicitDefault("use multimon"), T, "Use all monitors", "RemoteApp windows can be moved to and maximized on any local monitor.")
         Add("Display", "selectedmonitors", "s", "", X, "Selected monitors", "Comma separated display IDs (list them with mstsc /l). Empty uses all. Needs 'Use all monitors'.")
         Add("Display", "maximizetocurrentdisplays", "i", "0", T, "Maximize to current monitor", "A maximized window fills only the monitor it is on.")
         Add("Display", "dynamic resolution", "i", "1", T, "Dynamic resolution", "Remote resolution and scaling follow changes of the local displays.")
@@ -95,14 +98,14 @@ Public Class RDPOptionsWindow
         Add("Display", "allow font smoothing", "i", "0", T, "Font smoothing", "Smoother (ClearType) text in remote windows.")
 
         ' Redirection
-        Add("Redirection", "redirectclipboard", "i", "1", T, "Clipboard", "Copy and paste between this computer and the remote apps.", hostPolicy:=True)
+        Add("Redirection", "redirectclipboard", "i", RdpOptionsStore.ExplicitDefault("redirectclipboard"), T, "Clipboard", "Copy and paste between this computer and the remote apps.", hostPolicy:=True)
         Add("Redirection", "drivestoredirect", "s", "", E, "Drives", "Empty: none.  *: all drives.  DynamicDrives: drives connected later.  Or a list such as C:;D:", ";*=*;DynamicDrives=DynamicDrives", True)
-        Add("Redirection", "redirectprinters", "i", "1", T, "Printers", "Local printers are available in the remote apps.", hostPolicy:=True)
-        Add("Redirection", "redirectcomports", "i", "0", T, "Serial (COM) ports", "Local COM ports are available on the host.", hostPolicy:=True)
+        Add("Redirection", "redirectprinters", "i", RdpOptionsStore.ExplicitDefault("redirectprinters"), T, "Printers", "Local printers are available in the remote apps.", hostPolicy:=True)
+        Add("Redirection", "redirectcomports", "i", RdpOptionsStore.ExplicitDefault("redirectcomports"), T, "Serial (COM) ports", "Local COM ports are available on the host.", hostPolicy:=True)
         Add("Redirection", "redirectsmartcards", "i", "1", T, "Smart cards", "")
         Add("Redirection", "redirectwebauthn", "i", "1", T, "WebAuthn", "Windows Hello and security keys in the remote session.")
         Add("Redirection", "redirectlocation", "i", "0", T, "Location", "Shares the location of this computer with the host.")
-        Add("Redirection", "devicestoredirect", "s", "", E, "Plug and Play devices", "Empty: none.  *: all.  DynamicDevices: devices connected later.  Or hardware IDs.", ";*=*;DynamicDevices=DynamicDevices", True)
+        Add("Redirection", "devicestoredirect", "s", RdpOptionsStore.ExplicitDefault("devicestoredirect"), E, "Plug and Play devices", "Empty: none.  *: all.  DynamicDevices: devices connected later.  Or hardware IDs.", ";*=*;DynamicDevices=DynamicDevices", True)
         Add("Redirection", "usbdevicestoredirect", "s", "", E, "USB devices", "Empty: none.  *: all supported USB devices.  Or device instance paths.", ";*=*", True)
         Add("Redirection", "camerastoredirect", "s", "", E, "Cameras", "Empty: none.  *: all cameras.  Or a list of camera IDs.", ";*=*")
         Add("Redirection", "encode redirected video capture", "i", "1", T, "Encode camera video", "Compresses redirected camera video before sending it.")
@@ -119,8 +122,8 @@ Public Class RDPOptionsWindow
         Add("Session", "autoreconnect max retries", "i", "20", N, "Reconnect attempts", "Maximum number of reconnect attempts (up to 200).")
         Add("Session", "remoteapplicationcmdline", "s", "", X, "Command line arguments", "Passed to the app. The app must allow command line arguments.")
         Add("Session", "shell working directory", "s", "", X, "Working directory", "Folder on the host the app starts in.")
-        Add("Session", "remoteapplicationexpandworkingdir", "i", "0", T, "Expand working directory on host", "Environment variables in the working directory are expanded on the host.")
-        Add("Session", "keyboardhook", "i", "2", C, "Windows key combinations", "Where shortcuts such as Alt+Tab are applied.", "0=On this computer;1=On the remote computer;2=Remote only in full screen")
+        Add("Session", "remoteapplicationexpandworkingdir", "i", "1", T, "Expand working directory on host", "Environment variables in the working directory are expanded on the host.")
+        Add("Session", "keyboardhook", "i", "2", C, "Windows key combinations", "Where shortcuts such as Alt+Tab are applied. For a remote app use 'On this computer' or 'In the remote app'; the other two apply to a full desktop.", "0=On this computer;3=In the remote app when it has focus;1=Remote desktop when it has focus;2=Remote desktop in full screen only")
         Add("Session", "disableremoteappcapscheck", "i", "0", T, "Skip RemoteApp capability check", "Needed for Windows 7 hosts.")
 
         ' Sign-in and security
@@ -129,7 +132,7 @@ Public Class RDPOptionsWindow
         Add("Sign-in and security", "prompt for credentials", "i", "0", T, "Always ask for credentials", "")
         Add("Sign-in and security", "promptcredentialonce", "i", "1", T, "Ask for credentials once", "Reuse the gateway credentials for the host.")
         Add("Sign-in and security", "public mode", "i", "0", T, "Public mode", "Does not store credentials or cache on this computer.")
-        Add("Sign-in and security", "authentication level", "i", "2", C, "Server authentication", "What happens when the host identity cannot be verified.", "0=Connect without warning;1=Do not connect;2=Warn me;3=Not required")
+        Add("Sign-in and security", "authentication level", "i", "3", C, "Server authentication", "What happens when the host identity cannot be verified.", "0=Connect without warning;1=Do not connect;2=Warn me;3=Not required")
         Add("Sign-in and security", "enablecredsspsupport", "i", "1", T, "Network Level Authentication (CredSSP)", "")
         Add("Sign-in and security", "negotiate security layer", "i", "1", T, "Negotiate security layer", "Off uses the older RDP security layer.")
         Add("Sign-in and security", "enablerdsaadauth", "i", "0", T, "Microsoft Entra ID sign-in", "")

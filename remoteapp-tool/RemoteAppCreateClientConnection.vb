@@ -18,7 +18,10 @@ Public Class RemoteAppCreateClientConnection
         SetCCWindowSettings()
 
         If Me.ServerAddress.Text = "" Then Me.ServerAddress.Text = System.Net.Dns.GetHostName
-        If Me.AltServerAddress.Text = "" Then Me.AltServerAddress.Text = Me.ServerAddress.Text
+        ' The alternate address is the server address unless the user set another one
+        If RdpAddress.FollowsServer(Me.AltServerAddress.Text, Me.ServerAddress.Text, System.Net.Dns.GetHostName) Then Me.AltServerAddress.Text = Me.ServerAddress.Text
+        lastServerAddress = Me.ServerAddress.Text
+        addressesLoaded = True
         If Me.ServerPort.Text = "0" Then Me.ServerPort.Text = "3389"
 
         If Not My.Computer.FileSystem.FileExists(RemoteApp.IconPath) Then
@@ -301,7 +304,8 @@ Public Class RemoteAppCreateClientConnection
         FileTypeAssociations = RemoteApp.FileTypeAssociations
 
         Dim ServerAddress = Me.ServerAddress.Text
-        Dim AltServerAddress = Me.AltServerAddress.Text
+        ' Not written when it is the same as the server address
+        Dim AltServerAddress = RdpAddress.AlternateToWrite(ServerAddress, Me.AltServerAddress.Text)
         Dim ServerPort = Me.ServerPort.Text
 
         Dim FlatFileTypes = ""
@@ -372,8 +376,17 @@ Public Class RemoteAppCreateClientConnection
         ShortcutTagTextBox.Enabled = ShortcutTagCheckBox.Checked
     End Sub
 
+    Private lastServerAddress As String = ""
+    Private addressesLoaded As Boolean = False
+
     Private Sub ServerAddress_TextChanged(sender As Object, e As EventArgs) Handles ServerAddress.TextChanged
         ValidateDNSname(ServerAddress)
+        ' The alternate address follows the server address until it is edited to something else
+        If Not addressesLoaded Then Return
+        If RdpAddress.FollowsServer(AltServerAddress.Text, lastServerAddress, System.Net.Dns.GetHostName) Then
+            AltServerAddress.Text = ServerAddress.Text
+        End If
+        lastServerAddress = ServerAddress.Text
     End Sub
 
     Private Sub AltServerAddress_TextChanged(sender As Object, e As EventArgs) Handles AltServerAddress.TextChanged

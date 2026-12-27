@@ -66,6 +66,10 @@ Public Class RemoteAppEditWindow
         If RemoteApp.TSWA = True Then TSWA = 1
         Me.TSWAbox.SelectedIndex = TSWA
 
+        ShowWindowIcon()
+    End Sub
+
+    Private Sub ShowWindowIcon()
         Dim TheIcon = ReturnIcon(Me.IconPathText.Text, Val(Me.IconIndexText.Text), True)
         If Not TheIcon Is Nothing Then
             Me.Icon = TheIcon
@@ -108,16 +112,19 @@ Public Class RemoteAppEditWindow
 
         If My.Computer.FileSystem.FileExists(PathText.Text) Then FileBrowserPath.InitialDirectory = My.Computer.FileSystem.GetParentPath(PathText.Text)
         If FileBrowserPath.ShowDialog() = Windows.Forms.DialogResult.OK Then
+            ' Only the path and the fields still empty are filled; what was typed stays
             Dim FilePath = FileBrowserPath.FileName
             Me.PathText.Text = FilePath
-            RemoteApp.Path = FilePath
-            If Me.IconPathText.Text = "" Then RemoteApp.IconPath = FilePath
+            If Me.IconPathText.Text.Trim = "" Then
+                Me.IconPathText.Text = FilePath
+                Me.IconIndexText.Text = "0"
+            End If
             If FilePath.ToLower.EndsWith(".exe") Then
                 Dim title = GetEXETitle(FilePath)
-                If Me.ShortNameText.Text = "" Then RemoteApp.Name = FixShortAppName(title)
-                If Me.FullNameText.Text = "" Then RemoteApp.FullName = title
+                If Me.ShortNameText.Text.Trim = "" Then Me.ShortNameText.Text = FixShortAppName(title)
+                If Me.FullNameText.Text.Trim = "" Then Me.FullNameText.Text = title
             End If
-            LoadValues()
+            ShowWindowIcon()
             DoBrowsePath = True
         End If
     End Function

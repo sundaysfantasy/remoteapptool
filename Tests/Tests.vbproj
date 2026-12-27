@@ -47,6 +47,10 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\RDPFileLib\RDPFileLib.vbproj">
+      <Project>{258307D5-A407-4622-BF1A-BDCA8E3D2FAA}</Project>
+      <Name>RDPFileLib</Name>
+    </ProjectReference>
     <ProjectReference Include="..\RemoteAppLib\RemoteAppLib.vbproj">
       <Project>{785B6808-B2FE-4C18-9D63-6DAB46482374}</Project>
       <Name>RemoteAppLib</Name>

@@ -1,6 +1,13 @@
 Fork of [kimmknight/remoteapptool](https://github.com/kimmknight/remoteapptool) 6.1.1.0. Setup guide (Romanian): GHID.md in the archive.
 
-New in 6.5.3.0:
+New in 6.5.4.0:
+- RDP options: Clipboard, Printers, Serial (COM) ports, Plug and Play devices and Use all monitors are always written to the .rdp file with the value shown in the window. Before, a value equal to the default of the window was left out, and for these five the Microsoft documentation lists another default. Effect on new .rdp files: Plug and Play devices is written as none unless you set it.
+- RDP options: Server authentication and Expand working directory on host now show the default of the Microsoft documentation (Not required, On); nothing changes in the file unless you change them.
+- RDP options: Windows key combinations has the value for remote apps (In the remote app when it has focus, keyboardhook 3).
+- Create Client Connection: the alternate server address follows the server address until you set another one, and is written to the .rdp file only when it differs.
+- New/Properties of a RemoteApp: Browse fills the path and the fields still empty; what you typed stays.
+
+6.5.3.0:
 - Settings are kept in %APPDATA%\RemoteApp Tool\settings.xml, independent of the program folder and version (before, each new version or folder started from the defaults). The settings of the earlier version are taken over on the first start; its user.config files are left in place.
 - A new install, and an install that still had the old default RDP option list, uses the recommended options (LAN connection type, no network detection, no credential prompt on every connection). .rdp files created earlier are not changed: create them again.
 - Create Client Connection: Save writes the settings at once; RDP options with everything reset stay empty after a restart.
